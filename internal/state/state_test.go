@@ -130,6 +130,14 @@ func TestSubmitRulesAndOverwrite(t *testing.T) {
 	if _, code := m.Submit(Submission{Group: "16", Task: "task1"}); code != "bad group" {
 		t.Fatalf("out-of-range group: %q", code)
 	}
+	// Empty group keeps the original server's "未编号" fallback, and the
+	// sentinel is idempotent when normalisation runs twice.
+	if _, code := m.Submit(Submission{Group: "", Task: "task1", Answer: map[string]any{}}); code != "" {
+		t.Fatalf("empty group submit: %q", code)
+	}
+	if _, ok := m.st.Submissions["task1#未编号"]; !ok {
+		t.Fatalf("empty group did not use the 未编号 key")
+	}
 }
 
 func TestGroupNormalization(t *testing.T) {
@@ -154,8 +162,10 @@ func TestGroupNormalization(t *testing.T) {
 			t.Fatalf("NormalizeGroup(%q) should fail", in)
 		}
 	}
-	if got, err := NormalizeSubmitGroup(""); err != nil || got != "未编号" {
-		t.Fatalf("empty submit group: %q %v", got, err)
+	for _, in := range []string{"", "   ", "未编号"} {
+		if got, err := NormalizeSubmitGroup(in); err != nil || got != "未编号" {
+			t.Fatalf("NormalizeSubmitGroup(%q) = %q, %v", in, got, err)
+		}
 	}
 }
 

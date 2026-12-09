@@ -306,7 +306,10 @@ func NormalizeGroup(g string) (string, error) {
 // NormalizeSubmitGroup keeps the original /api/submit fallback for an empty
 // group ("未编号") but rejects non-numeric groups.
 func NormalizeSubmitGroup(g string) (string, error) {
-	if strings.TrimSpace(g) == "" {
+	g = strings.TrimSpace(g)
+	// Empty is the original server's documented fallback.  "未编号" is
+	// already normalised, so submitting it again must be idempotent.
+	if g == "" || g == "未编号" {
 		return "未编号", nil
 	}
 	return NormalizeGroup(g)

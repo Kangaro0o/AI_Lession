@@ -87,7 +87,7 @@ func (s *Server) writeExport(target string, st state.State) (int, error) {
 	if err := os.MkdirAll(filepath.Join(target, "photos"), 0o755); err != nil {
 		return 0, err
 	}
-	copied, err := copyPhotos(s.cfg.PhotosDir, filepath.Join(target, "photos"))
+	copied, err := copyPhotos(s.cfg.PhotosDir, filepath.Join(target, "photos"), s.referencedPhotos(st))
 	if err != nil {
 		return 0, err
 	}
@@ -234,7 +234,41 @@ func (s *Server) handleExportZip(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func copyPhotos(src, dst string) (int, error) {
+// referencedPhotos collects the screenshots that are still reachable from
+// the current submissions, archived rounds and saves.  Exports copy only
+// these files, so an overwrite without a shot or a crashed request cannot
+// leave an orphan image in the exported photos/ directory.
+func (s *Server) referencedPhotos(st state.State) map[string]bool {
+	refs := map[string]bool{}
+	add := func(rel string) {
+		if rel == "" {
+			return
+		}
+		if p, err := s.storedPath(rel); err == nil {
+			refs[filepath.Clean(p)] = true
+		}
+	}
+	for _, sub := range st.Submissions {
+		if sub != nil {
+			add(sub.ShotPath)
+		}
+	}
+	for _, round := range st.Rounds {
+		for _, sub := range round {
+			if sub != nil {
+				add(sub.ShotPath)
+			}
+		}
+	}
+	for _, list := range st.Saves {
+		for _, save := range list {
+			add(save.ShotPath)
+		}
+	}
+	return refs
+}
+
+func copyPhotos(src, dst string, refs map[string]bool) (int, error) {
 	entries, err := os.ReadDir(src)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -245,13 +279,17 @@ func copyPhotos(src, dst string) (int, error) {
 	if err := os.MkdirAll(dst, 0o755); err != nil {
 		return 0, err
 	}
+	srcAbs, _ := filepath.Abs(src)
 	copied := 0
 	for _, e := range entries {
 		if e.IsDir() {
 			continue
 		}
 		name := e.Name()
-		from := filepath.Join(src, name)
+		from := filepath.Join(srcAbs, name)
+		if !refs[filepath.Clean(from)] {
+			continue
+		}
 		to := filepath.Join(dst, name)
 		if _, err := os.Stat(to); err == nil {
 			to = filepath.Join(dst, "副本-"+name)

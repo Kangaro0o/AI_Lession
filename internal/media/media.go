@@ -78,6 +78,7 @@ func SaveDataURLNamed(dir, baseDir, base, data string) (relPath, absPath string,
 		}
 	}
 	if err := os.WriteFile(absPath, raw, 0o644); err != nil {
+		_ = os.Remove(absPath)
 		return "", "", err
 	}
 	if baseDir != "" {
@@ -105,6 +106,7 @@ func SaveDataURL(dir, baseDir, hint, data string) (relPath, absPath string, err 
 	name := fmt.Sprintf("%s-%d%s", sanitize(hint), time.Now().UnixNano(), ext)
 	absPath = filepath.Join(dir, name)
 	if err := os.WriteFile(absPath, raw, 0o644); err != nil {
+		_ = os.Remove(absPath)
 		return "", "", err
 	}
 	if baseDir != "" {

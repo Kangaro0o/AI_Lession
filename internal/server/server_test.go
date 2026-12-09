@@ -393,6 +393,163 @@ func TestGroupNormalizationAPI(t *testing.T) {
 	}
 }
 
+func TestEmptyGroupSubmitAndSave(t *testing.T) {
+	_, ts, base := newTestServer(t)
+	postJSON(t, ts, "/api/start", map[string]any{"started": true})
+	postJSON(t, ts, "/api/pause", map[string]any{"paused": false})
+	postJSON(t, ts, "/api/view", map[string]any{"view": "task1"})
+
+	groups := []any{nil, "", "   "}
+	for i, g := range groups {
+		body := map[string]any{"task": "task1", "shot": imageDataURL(500 + i), "time": "11:00"}
+		if g != nil {
+			body["group"] = g
+		}
+		if got := postJSON(t, ts, "/api/submit", body); got["ok"] != true {
+			t.Fatalf("empty-group submit %d: %v", i, got)
+		}
+	}
+	st := getState(t, ts)
+	subs := st["submissions"].(map[string]any)
+	if len(subs) != 1 {
+		t.Fatalf("empty group submissions: %v", subs)
+	}
+	if _, ok := subs["task1#未编号"]; !ok {
+		t.Fatalf("empty submit key: %v", subs)
+	}
+	photos, _ := os.ReadDir(filepath.Join(base, "photos"))
+	if len(photos) != 1 {
+		t.Fatalf("empty-group re-submits should keep one photo, got %d", len(photos))
+	}
+	resp, err := http.Get(ts.URL + "/api/shot?t=task1&g=")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 200 || len(body) != 502 {
+		t.Fatalf("empty-group shot: %d len=%d", resp.StatusCode, len(body))
+	}
+
+	postJSON(t, ts, "/api/view", map[string]any{"view": "task3"})
+	for i, g := range groups {
+		body := map[string]any{"task": "task3", "shot": imageDataURL(520 + i), "time": "11:01"}
+		if g != nil {
+			body["group"] = g
+		}
+		got := postJSON(t, ts, "/api/save", body)
+		if got["ok"] != true || got["count"].(float64) != float64(i+1) {
+			t.Fatalf("empty-group save %d: %v", i, got)
+		}
+	}
+	saves := getJSON(t, ts, "/api/saves?t=task3&g=")
+	if items := saves["items"].([]any); len(items) != 3 {
+		t.Fatalf("empty-group saves: %v", saves)
+	}
+	// The original server also allows a blank group for save; snapshots remain
+	// addressable through the normalised query.
+	resp, err = http.Get(ts.URL + "/api/saveShot?t=task3&g=&i=0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 200 {
+		t.Fatalf("empty-group saveShot: %d", resp.StatusCode)
+	}
+}
+
+func TestRejectedRequestsDoNotWritePhotos(t *testing.T) {
+	_, ts, base := newTestServer(t)
+	postJSON(t, ts, "/api/start", map[string]any{"started": true})
+	postJSON(t, ts, "/api/pause", map[string]any{"paused": false})
+	postJSON(t, ts, "/api/view", map[string]any{"view": "task1"})
+
+	for _, group := range []string{"abc", "16", "1a"} {
+		resp, err := http.Post(ts.URL+"/api/submit", "application/json", bytes.NewReader([]byte(
+			`{"group":"`+group+`","task":"task1","shot":"`+imageDataURL(400)+`"}`)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Fatalf("submit group %q status %d", group, resp.StatusCode)
+		}
+		resp, err = http.Post(ts.URL+"/api/save", "application/json", bytes.NewReader([]byte(
+			`{"group":"`+group+`","task":"task1","shot":"`+imageDataURL(400)+`"}`)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Fatalf("save group %q status %d", group, resp.StatusCode)
+		}
+	}
+	photos, err := os.ReadDir(filepath.Join(base, "photos"))
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	if len(photos) != 0 {
+		t.Fatalf("rejected requests left %d photo(s)", len(photos))
+	}
+}
+
+func TestOverwriteWithoutShotRemovesOldPhotoAndExportHasNoOrphans(t *testing.T) {
+	_, ts, base := newTestServer(t)
+	postJSON(t, ts, "/api/start", map[string]any{"started": true})
+	postJSON(t, ts, "/api/pause", map[string]any{"paused": false})
+	postJSON(t, ts, "/api/view", map[string]any{"view": "task1"})
+
+	postJSON(t, ts, "/api/submit", map[string]any{"group": "1", "task": "task1", "shot": imageDataURL(600)})
+	photos, _ := os.ReadDir(filepath.Join(base, "photos"))
+	if len(photos) != 1 {
+		t.Fatalf("initial photo count %d", len(photos))
+	}
+	// Latest submit has no shot: the old screenshot must not stay referenced.
+	if got := postJSON(t, ts, "/api/submit", map[string]any{"group": "1", "task": "task1", "answer": map[string]any{}}); got["ok"] != true {
+		t.Fatalf("no-shot overwrite: %v", got)
+	}
+	photos, _ = os.ReadDir(filepath.Join(base, "photos"))
+	if len(photos) != 0 {
+		t.Fatalf("obsolete photo was not removed: %v", photos)
+	}
+	resp, err := http.Get(ts.URL + "/api/shot?t=task1&g=1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("no-shot submission should 404: %d", resp.StatusCode)
+	}
+
+	// Put a fresh shot back, then add an unrelated orphan file.
+	postJSON(t, ts, "/api/submit", map[string]any{"group": "1", "task": "task1", "shot": imageDataURL(700)})
+	orphan := filepath.Join(base, "photos", "orphan.jpg")
+	if err := os.WriteFile(orphan, []byte("orphan"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res := postJSON(t, ts, "/api/finish", map[string]any{
+		"school": "小学", "className": "一（1）班", "teacher": "老师", "dir": filepath.Join(base, "export"),
+	})
+	if res["ok"] != true {
+		t.Fatalf("finish: %v", res)
+	}
+	target := res["dir"].(string)
+	exported, err := os.ReadDir(filepath.Join(target, "photos"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(exported) != 1 {
+		t.Fatalf("export should contain only referenced photos, got %v", exported)
+	}
+	if exported[0].Name() == "orphan.jpg" {
+		t.Fatalf("orphan photo leaked into export")
+	}
+	data, _ := os.ReadFile(filepath.Join(target, "photos", exported[0].Name()))
+	if len(data) != 700 {
+		t.Fatalf("exported photo is not the latest shot: %d", len(data))
+	}
+}
+
 func TestRejectNonImageUpload(t *testing.T) {
 	_, ts, _ := newTestServer(t)
 	postJSON(t, ts, "/api/start", map[string]any{"started": true})

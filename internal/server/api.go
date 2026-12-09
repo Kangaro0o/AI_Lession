@@ -531,23 +531,25 @@ func (s *Server) handleSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	shot := asString(payload["shot"])
-	var shotPath string
+	var write state.ShotWriter
 	if shot != "" {
-		rel, _, err := media.SaveDataURL(s.cfg.PhotosDir, s.cfg.BaseDir,
-			fmt.Sprintf("%s-g%s-save", task, group), shot)
-		if err != nil {
-			s.bad(w, r, http.StatusBadRequest, "bad shot")
-			return
+		write = func(round int) (string, error) {
+			rel, _, err := media.SaveDataURL(s.cfg.PhotosDir, s.cfg.BaseDir,
+				fmt.Sprintf("r%d-%s-g%s-save", round, task, group), shot)
+			return rel, err
 		}
-		shotPath = rel
 	}
 	layout := payload["layout"]
 	if layout == nil {
 		layout = []any{}
 	}
-	count, code := s.mgr.SaveSnapshot(task, group, state.Save{
-		Shot: shot, Layout: layout, Time: asString(payload["time"]), ShotPath: shotPath,
-	})
+	count, code, werr := s.mgr.SaveSnapshotWithShot(task, group, state.Save{
+		Shot: shot, Layout: layout, Time: asString(payload["time"]),
+	}, write)
+	if werr != nil {
+		s.bad(w, r, http.StatusBadRequest, "bad shot")
+		return
+	}
 	if code != "" {
 		s.writeJSON(w, r, http.StatusOK, map[string]any{"ok": false, "error": code})
 		return
@@ -586,16 +588,13 @@ func (s *Server) handleSubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	shot := asString(payload["shot"])
-	var shotPath string
+	var write state.ShotWriter
 	if shot != "" {
-		round := s.mgr.View().Round
-		base := fmt.Sprintf("r%d-%s-g%s-submit", round, task, group)
-		rel, _, err := media.SaveDataURLNamed(s.cfg.PhotosDir, s.cfg.BaseDir, base, shot)
-		if err != nil {
-			s.bad(w, r, http.StatusBadRequest, "bad shot")
-			return
+		write = func(round int) (string, error) {
+			base := fmt.Sprintf("r%d-%s-g%s-submit", round, task, group)
+			rel, _, err := media.SaveDataURLNamed(s.cfg.PhotosDir, s.cfg.BaseDir, base, shot)
+			return rel, err
 		}
-		shotPath = rel
 	}
 	answer := payload["answer"]
 	if answer == nil {
@@ -605,10 +604,17 @@ func (s *Server) handleSubmit(w http.ResponseWriter, r *http.Request) {
 	if layout == nil {
 		layout = []any{}
 	}
-	ver, code := s.mgr.Submit(state.Submission{
+	ver, code, obsolete, werr := s.mgr.SubmitWithShot(state.Submission{
 		Group: group, Task: task, Answer: answer, Shot: shot,
-		Layout: layout, Time: asString(payload["time"]), ShotPath: shotPath,
-	})
+		Layout: layout, Time: asString(payload["time"]),
+	}, write)
+	if werr != nil {
+		s.bad(w, r, http.StatusBadRequest, "bad shot")
+		return
+	}
+	if obsolete != "" {
+		s.removeStored(obsolete)
+	}
 	switch code {
 	case "not_started":
 		s.writeJSON(w, r, http.StatusOK, map[string]any{
@@ -647,7 +653,7 @@ func (s *Server) handleSaves(w http.ResponseWriter, r *http.Request) {
 
 // canonicalQueryGroup normalises ?g= for the read-only snapshot endpoints.
 func canonicalQueryGroup(g string) (string, bool) {
-	ng, err := state.NormalizeGroup(g)
+	ng, err := state.NormalizeSubmitGroup(g)
 	return ng, err == nil
 }
 
@@ -717,10 +723,10 @@ func (s *Server) loadImage(shotPath, dataURL string) ([]byte, string, error) {
 	return nil, "", errors.New("no shot")
 }
 
-func (s *Server) readStored(rel string) ([]byte, string, error) {
+func (s *Server) storedPath(rel string) (string, error) {
 	root, err := filepath.Abs(s.cfg.PhotosDir)
 	if err != nil {
-		return nil, "", err
+		return "", err
 	}
 	p := filepath.FromSlash(rel)
 	if !filepath.IsAbs(p) {
@@ -728,16 +734,35 @@ func (s *Server) readStored(rel string) ([]byte, string, error) {
 	}
 	p, err = filepath.Abs(filepath.Clean(p))
 	if err != nil {
-		return nil, "", err
+		return "", err
 	}
 	if p != root && !strings.HasPrefix(p, root+string(os.PathSeparator)) {
-		return nil, "", errors.New("outside photos dir")
+		return "", errors.New("outside photos dir")
+	}
+	return p, nil
+}
+
+func (s *Server) readStored(rel string) ([]byte, string, error) {
+	p, err := s.storedPath(rel)
+	if err != nil {
+		return nil, "", err
 	}
 	data, err := os.ReadFile(p)
 	if err != nil {
 		return nil, "", err
 	}
 	return data, mimeFor(p), nil
+}
+
+// removeStored deletes an obsolete screenshot after a successful overwrite.
+// It is best effort: an orphan left on disk is excluded from exports by the
+// referenced-photo filter.
+func (s *Server) removeStored(rel string) {
+	p, err := s.storedPath(rel)
+	if err != nil {
+		return
+	}
+	_ = os.Remove(p)
 }
 
 func writeImage(w http.ResponseWriter, r *http.Request, data []byte, ct string) {

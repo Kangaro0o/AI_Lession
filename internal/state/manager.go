@@ -183,6 +183,12 @@ func (m *Manager) Kick(group string) int {
 	return m.st.Version
 }
 
+// ShotWriter runs after all submit validation succeeds, still under the
+// manager lock.  It receives the current round and returns a stored photo
+// path.  Keeping the write inside the lock prevents a rejected request from
+// leaving a screenshot behind.
+type ShotWriter func(round int) (shotPath string, err error)
+
 // Submit stores an answer.  Possible error codes mirror the original server:
 // not_started, bad task, bad group, not_current.
 //
@@ -190,39 +196,85 @@ func (m *Manager) Kick(group string) int {
 // STATE['submissions'][f'{task}#{group}']; submitting again for the same task
 // and group overwrites the previous item rather than appending or ignoring it.
 func (m *Manager) Submit(sub Submission) (int, string) {
+	ver, code, _, _ := m.submit(sub, nil)
+	return ver, code
+}
+
+// SubmitWithShot validates, writes the optional screenshot via write and
+// overwrites the submission.  It also returns the previous screenshot path
+// when the new record makes it unreachable, so the caller can delete it.
+func (m *Manager) SubmitWithShot(sub Submission, write ShotWriter) (ver int, code, obsoletePath string, err error) {
+	return m.submit(sub, write)
+}
+
+func (m *Manager) submit(sub Submission, write ShotWriter) (int, string, string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if !m.st.Started {
-		return 0, "not_started"
+		return 0, "not_started", "", nil
 	}
 	if !IsTask(sub.Task) {
-		return 0, "bad task"
+		return 0, "bad task", "", nil
 	}
 	group, err := NormalizeSubmitGroup(sub.Group)
 	if err != nil {
-		return 0, "bad group"
+		return 0, "bad group", "", nil
 	}
 	if m.st.View != nil && IsTask(*m.st.View) && sub.Task != *m.st.View {
-		return 0, "not_current"
+		return 0, "not_current", "", nil
+	}
+	key := sub.Task + "#" + group
+	var oldPath string
+	if old := m.st.Submissions[key]; old != nil {
+		oldPath = old.ShotPath
+	}
+	if write != nil {
+		path, werr := write(m.st.Round)
+		if werr != nil {
+			return 0, "bad shot", "", werr
+		}
+		sub.ShotPath = path
 	}
 	sub.Group = group
-	m.st.Submissions[sub.Task+"#"+group] = &sub
+	m.st.Submissions[key] = &sub
 	m.commitLocked()
-	return m.st.Version, ""
+	obsolete := ""
+	if oldPath != "" && oldPath != sub.ShotPath {
+		obsolete = oldPath
+	}
+	return m.st.Version, "", obsolete, nil
 }
 
 func (m *Manager) SaveSnapshot(task, group string, save Save) (int, string) {
+	count, code, _ := m.saveSnapshot(task, group, save, nil)
+	return count, code
+}
+
+// SaveSnapshotWithShot validates first and then writes the optional
+// screenshot under the manager lock.
+func (m *Manager) SaveSnapshotWithShot(task, group string, save Save, write ShotWriter) (int, string, error) {
+	return m.saveSnapshot(task, group, save, write)
+}
+
+func (m *Manager) saveSnapshot(task, group string, save Save, write ShotWriter) (int, string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if !m.st.Started {
-		return 0, "not_started"
+		return 0, "not_started", nil
 	}
 	if !IsTask(task) {
-		return 0, "bad task"
+		return 0, "bad task", nil
 	}
 	group, err := NormalizeSubmitGroup(group)
 	if err != nil {
-		return 0, "bad group"
+		return 0, "bad group", nil
+	}
+	if write != nil {
+		path, werr := write(m.st.Round)
+		if werr != nil {
+			return 0, "bad shot", werr
+		}
+		save.ShotPath = path
 	}
 	key := task + "#" + group
 	list := append(m.st.Saves[key], save)
@@ -231,7 +283,7 @@ func (m *Manager) SaveSnapshot(task, group string, save Save) (int, string) {
 	}
 	m.st.Saves[key] = list
 	m.commitLocked()
-	return len(list), ""
+	return len(list), "", nil
 }
 
 func (m *Manager) Clear(task string) int {
