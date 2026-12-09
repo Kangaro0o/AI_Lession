@@ -1,0 +1,14 @@
+# Build products
+build/
+
+# Runtime data (database, certificates, cast cache, exports)
+data/
+photos/
+
+# Archives produced during export / manual checks
+*.zip
+
+# Local scratch and OS files
+_scratch/
+.DS_Store
+*.log

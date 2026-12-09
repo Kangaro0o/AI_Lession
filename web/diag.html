@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>3D 课件检测</title>
+<style>
+  body{margin:0;padding:20px;background:#0b0f16;color:#e6eefb;
+       font:20px/1.65 -apple-system,"Microsoft YaHei","PingFang SC",sans-serif;}
+  #verdict{font-size:32px;font-weight:800;padding:16px 20px;border-radius:14px;
+           background:#141d2b;margin-bottom:16px;line-height:1.45;}
+  .ok{color:#4ade80;} .bad{color:#f87171;} .wait{color:#fbbf24;}
+  #out{font:16px/1.7 Consolas,monospace;color:#8fa6c4;white-space:pre-wrap;}
+  .tip{margin-top:20px;font-size:18px;color:#7c90ab;}
+</style>
+</head>
+<body>
+<div id="verdict" class="wait">正在检测…（大约十几秒，别关这一页）</div>
+<div id="out"></div>
+<div class="tip">测完把这页拍张照发给老师就行。</div>
+
+<script>
+var lines = [];
+function log(s) {
+  lines.push(s);
+  document.getElementById('out').textContent = lines.join('\n');
+}
+function verdict(cls, text) {
+  var v = document.getElementById('verdict');
+  v.className = cls;
+  v.textContent = text;
+}
+
+var glOK = false;
+
+log('时间: ' + new Date().toLocaleString('zh-CN'));
+log('设备: ' + navigator.userAgent);
+log('屏幕: ' + window.innerWidth + ' x ' + window.innerHeight);
+log('');
+
+// ---------- 1. 这台设备支不支持 3D ----------
+try {
+  var cv = document.createElement('canvas');
+  var gl = cv.getContext('webgl') || cv.getContext('experimental-webgl');
+  if (gl) {
+    glOK = true;
+    var dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    log('3D 支持: 支持 v');
+    log('  显卡/渲染器: ' + (dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : '未知'));
+    log('  最大纹理: ' + gl.getParameter(gl.MAX_TEXTURE_SIZE));
+  } else {
+    log('3D 支持: 不支持 x');
+  }
+} catch (e) {
+  log('3D 支持: 检测出错 x ' + e.message);
+}
+log('');
+
+if (!glOK) {
+  verdict('bad', '结论：这台设备跑不了 3D\n（浏览器的 3D 功能没打开或不被支持）');
+}
+
+// ---------- 2. 课件文件下载速度 ----------
+var t0 = Date.now();
+fetch('assets/task1-3d.html', { cache: 'no-store' })
+  .then(function (r) {
+    log('课件下载: HTTP ' + r.status);
+    return r.text();
+  })
+  .then(function (txt) {
+    var ms = Math.max(1, Date.now() - t0);
+    log('  大小 ' + (txt.length / 1048576).toFixed(2) + ' MB');
+    log('  耗时 ' + ms + ' ms（约 ' + (txt.length / 1024 / ms).toFixed(0) + ' KB/s）');
+    log('');
+    testIframe(ms);
+  })
+  .catch(function (e) {
+    log('课件下载失败 x ' + e.message);
+    log('');
+    testIframe(0);
+  });
+
+// ---------- 3. 真正把 3D 跑到就绪，计时 ----------
+function testIframe(dlMs) {
+  log('--- 开始真正运行 3D 课件 ---');
+
+  var probe = document.createElement('iframe');
+  probe.style.cssText = 'position:fixed;left:-9999px;width:100%;height:calc(100vh - 190px);';
+  document.body.appendChild(probe);
+  log('画面区高度: 窗口高 ' + window.innerHeight
+    + ' → 实际可用 ' + Math.round(probe.getBoundingClientRect().height) + ' px');
+  document.body.removeChild(probe);
+
+  var t1 = Date.now();
+  var f = document.createElement('iframe');
+  f.src = 'assets/task1-3d.html';
+  f.style.cssText = 'position:fixed;right:8px;bottom:8px;width:520px;height:330px;border:2px solid #3ee06a;';
+  document.body.appendChild(f);
+
+  var tries = 0;
+  var iv = setInterval(function () {
+    tries++;
+    var A = null;
+    try { A = f.contentWindow.__APP__; } catch (e) {
+      log('读取画面出错 x ' + e.message);
+      clearInterval(iv);
+      return;
+    }
+    if (A && A.ready) {
+      clearInterval(iv);
+      var inner = f.contentWindow;
+      var c2 = inner.document.querySelector('canvas');
+      var sec = ((Date.now() - t1) / 1000).toFixed(1);
+      log('3D 就绪 v  用时 ' + sec + ' 秒');
+      log('  器官数量: ' + A.organs.length + ' 个');
+      log('  画面尺寸: ' + inner.innerWidth + ' x ' + inner.innerHeight);
+      log('  画布尺寸: ' + (c2 ? c2.width + ' x ' + c2.height : '没有画布 x'));
+
+      // 关键一项：器官是不是真的出现在画面里（不是只"加载完"）
+      var inView = 0, outView = 0;
+      try {
+        A.organs.forEach(function (o) {
+          var c = o.center.clone();
+          o.group.localToWorld(c);
+          c.project(A.camera);
+          if (c.x > -1 && c.x < 1 && c.y > -1 && c.y < 1) inView++; else outView++;
+        });
+      } catch (e) { log('  检查画面出错: ' + e.message); }
+      log('  在画面里的器官: ' + inView + ' 个'
+        + (outView ? '（' + outView + ' 个在画面外 x）' : ''));
+      log('');
+      if (glOK) {
+        verdict(inView > 0 ? 'ok' : 'bad',
+          inView > 0
+            ? '结论：一切正常！\n课件加载用时 ' + sec + ' 秒，画面里能看到 ' + inView + ' 个器官。'
+            : '结论：课件加载完了，但器官没在画面里\n（镜头取景有问题）');
+      }
+    } else if (tries > 80) {
+      clearInterval(iv);
+      log('40 秒内没有就绪 x');
+      log('  __APP__: ' + (A ? ('有，ready=' + A.ready) : '还没有'));
+      log('');
+      if (glOK) {
+        verdict('bad', '结论：这台设备能跑 3D，但课件 40 秒都没加载出来\n' +
+          '（多半是网络太慢，或设备性能不够）');
+      }
+    }
+  }, 500);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>辨光</title>
+<style>
+/* ===== lesson.css（内联） ===== */
+/* 光源 · 互动课堂 任务页共用样式（深色大屏风，与教师端一致） */
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+html,body{margin:0;height:100%;}
+body{
+  font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  color:#E8F0FB;
+  background:radial-gradient(120% 95% at 50% 0%, #16304d 0%, #0b1728 48%, #050a12 100%);
+  overflow:auto;
+}
+.wrap{min-height:100%;display:flex;flex-direction:column;padding:clamp(10px,2vmin,26px);gap:clamp(8px,1.6vmin,18px);}
+.head{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;}
+.head h1{margin:0;font-size:clamp(19px,2.5vmin,30px);font-weight:800;letter-spacing:1px;color:#fff;}
+.head .sub{font-size:clamp(12px,1.55vmin,17px);color:#9CC0FF;}
+.tip{
+  font-size:clamp(12px,1.5vmin,17px);line-height:1.55;color:#B9C9E0;
+  background:rgba(47,111,237,.12);border:1px solid rgba(110,160,230,.28);
+  border-radius:12px;padding:clamp(7px,1vmin,12px) clamp(10px,1.4vmin,16px);
+}
+.tip b{color:#FFD68C;}
+.main{flex:1;min-height:0;display:grid;gap:clamp(8px,1.4vmin,16px);}
+.foot{
+  display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  font-size:clamp(12px,1.45vmin,16px);color:#9CC0FF;
+}
+.foot .stat b{color:#7EE0B8;font-size:1.1em;}
+.badge{
+  display:inline-block;font-size:.82em;padding:2px 8px;border-radius:999px;
+  background:rgba(126,224,184,.16);color:#7EE0B8;border:1px solid rgba(126,224,184,.35);
+  vertical-align:middle;
+}
+/* 卡片通用 */
+.card{
+  background:linear-gradient(180deg,rgba(23,39,62,.92),rgba(12,22,38,.92));
+  border:1px solid rgba(110,160,230,.22);border-radius:16px;
+  padding:clamp(8px,1.3vmin,16px);
+  box-shadow:0 10px 30px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.05);
+}
+.card h2{margin:0 0 .5em;font-size:clamp(13px,1.6vmin,18px);font-weight:700;color:#CFE2F5;}
+.card p{margin:0;font-size:clamp(11px,1.35vmin,15px);line-height:1.5;color:#9CB3CE;}
+/* 选项按钮 */
+.opt{
+  font:inherit;font-size:clamp(12px,1.5vmin,17px);font-weight:600;
+  padding:clamp(7px,1.1vmin,12px) clamp(10px,1.4vmin,16px);
+  border-radius:12px;cursor:pointer;text-align:left;
+  background:rgba(20,34,56,.9);color:#CFE2F5;border:1px solid #2E4467;transition:.15s;
+}
+.opt:hover{background:rgba(34,54,84,.95);}
+.opt.on{background:linear-gradient(180deg,#2F6FED,#1E4FBF);color:#fff;border-color:#5B8FF0;
+  box-shadow:0 6px 18px rgba(47,111,237,.35);}
+.opt.right{background:linear-gradient(180deg,#1FA463,#137a48);border-color:#34C97F;color:#fff;}
+.opt.wrong{background:linear-gradient(180deg,#C0392B,#8E2418);border-color:#E06A5B;color:#fff;}
+/* 迷你标签 */
+.chip{
+  font-size:clamp(10px,1.2vmin,13px);padding:2px 9px;border-radius:999px;
+  background:rgba(47,111,237,.22);border:1px solid rgba(120,170,240,.45);color:#BFD8FF;
+}
+.chip.nat{background:rgba(126,224,184,.16);border-color:rgba(126,224,184,.4);color:#7EE0B8;}
+.chip.man{background:rgba(255,196,110,.14);border-color:rgba(255,196,110,.42);color:#FFD68C;}
+@media (max-width:520px){
+  .head h1{font-size:18px;}
+  .tip{font-size:12px;}
+}
+
+</style>
+<style>
+  .main{grid-template-columns:0.9fr 1.1fr;}
+  .pool{display:flex;flex-wrap:wrap;gap:clamp(6px,1vmin,10px);align-content:flex-start;}
+  .baskets{display:grid;grid-template-rows:1fr 1fr;gap:clamp(6px,1vmin,12px);min-height:0;}
+  .basket{display:flex;flex-direction:column;gap:6px;min-height:0;}
+  .basket .drop{
+    flex:1;min-height:56px;display:flex;flex-wrap:wrap;gap:8px;align-content:flex-start;
+    border:2px dashed rgba(110,160,230,.32);border-radius:12px;padding:8px;transition:.15s;
+  }
+  .basket.hot .drop{border-color:#7EE0B8;background:rgba(126,224,184,.06);}
+  .basket.no .drop{border-style:dashed;border-color:rgba(200,200,210,.28);}
+  .card{position:relative;display:flex;align-items:center;gap:7px;cursor:pointer;
+    padding:clamp(6px,.9vmin,10px) clamp(8px,1.1vmin,13px);border-radius:12px;
+    background:rgba(20,34,56,.92);border:1px solid #2E4467;user-select:none;touch-action:none;
+    font-size:clamp(11px,1.35vmin,15px);font-weight:600;color:#DDE9F7;transition:.12s;}
+  .card .ic{font-size:1.35em;line-height:1;}
+  .card:hover{background:rgba(34,54,84,.95);}
+  .card.sel{border-color:#5B8FF0;box-shadow:0 0 0 3px rgba(47,111,237,.3);}
+  .card.drag{opacity:.35;}
+  .card .tag{position:absolute;top:-7px;right:-6px;}
+  .ghost{position:fixed;z-index:99;pointer-events:none;transform:translate(-50%,-50%) scale(1.06);
+    box-shadow:0 12px 30px rgba(0,0,0,.55);}
+  .basket h2{display:flex;align-items:center;gap:8px;}
+  .legend{font-size:clamp(10px,1.2vmin,13px);color:#8FA8C8;font-weight:400;}
+  @media (max-width:900px){
+    .main{grid-template-columns:1fr;}
+    .baskets{grid-template-rows:auto auto;}
+  }
+  body.mini .sub{display:none;}
+  .exp{margin-bottom:2px;}
+  .expCard{display:flex;flex-direction:column;gap:8px;}
+  .expCard h2{margin:0 0 2px;}
+  .expBtns{display:flex;gap:10px;flex-wrap:wrap;}
+  .expBtns .opt{flex:1;min-width:260px;font-size:clamp(12px,1.4vmin,16px);}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head">
+    <h1>辨光</h1>
+    <span class="sub">两次都亮了，亮得一样吗？</span>
+  </div>
+  <div class="tip">先做实验：①用手电筒<b>直接照</b>卡纸；②用手电筒照镜子，让镜子把光<b>“送”到</b>卡纸上。两次卡纸都亮了——<b>亮得一样吗？</b></div>
+  <div class="exp">
+    <div class="card expCard">
+      <h2>比一比：两次卡纸的“亮”，有什么不同？</h2>
+      <div class="expBtns">
+        <button class="opt" id="exp0" type="button">一样，都是卡纸自己在发光</button>
+        <button class="opt" id="exp1" type="button">不一样：第二次是镜子把光反射过去的</button>
+      </div>
+    </div>
+  </div>
+  <div class="main">
+    <div class="card">
+      <h2>物体 <span class="legend" id="poolTip">还剩 8 个</span></h2>
+      <div class="pool" id="pool"></div>
+    </div>
+    <div class="baskets">
+      <div class="card basket yes" id="basketYes">
+        <h2>是光源 <span class="legend">能自行发光，而且正在发光</span></h2>
+        <div class="drop" data-drop="yes"></div>
+      </div>
+      <div class="card basket no" id="basketNo">
+        <h2>不是光源 <span class="legend">自己不会发光，或没有正在发光</span></h2>
+        <div class="drop" data-drop="no"></div>
+      </div>
+    </div>
+  </div>
+  <div class="foot">
+    <span class="stat">已分类 <b id="cnt">0</b> / 8：其中光源 <b id="cntY">0</b> 个</span>
+  </div>
+</div>
+
+<script>
+/* ===== lesson.js（内联） ===== */
+/* 光源 · 互动课堂 任务页共用脚本：统一注册 window.__APP__（截图 / 答案 / 排版还原 / 重置） */
+(function (global) {
+  'use strict';
+
+  var W = 1280, H = 720;
+
+  function el(tag, cls, txt) {
+    var d = document.createElement(tag);
+    if (cls) d.className = cls;
+    if (txt != null) d.textContent = txt;
+    return d;
+  }
+
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  /* 通用快照：深色底 + 标题 + 若干行文字（每行可以是 {text, color, bold}） */
+  function drawBase(ctx, title, lines, footNote) {
+    var g = ctx.createLinearGradient(0, 0, W * 0.6, H);
+    g.addColorStop(0, '#16304d');
+    g.addColorStop(0.5, '#0b1728');
+    g.addColorStop(1, '#050a12');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+
+    // 顶部光晕
+    var rg = ctx.createRadialGradient(W / 2, -H * 0.25, 40, W / 2, -H * 0.25, H * 0.95);
+    rg.addColorStop(0, 'rgba(90,150,235,.35)');
+    rg.addColorStop(1, 'rgba(90,150,235,0)');
+    ctx.fillStyle = rg;
+    ctx.fillRect(0, 0, W, H);
+
+    // 标题
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = 'bold 44px "Microsoft YaHei","PingFang SC",sans-serif';
+    ctx.textBaseline = 'top';
+    ctx.fillText(title, 64, 54);
+
+    ctx.fillStyle = 'rgba(255,214,140,.9)';
+    ctx.fillRect(64, 118, 96, 5);
+
+    // 正文行
+    var y = 168;
+    lines.forEach(function (ln) {
+      var text = typeof ln === 'string' ? ln : ln.text;
+      var color = (ln && ln.color) || '#CFE2F5';
+      var bold = ln && ln.bold;
+      var size = (ln && ln.size) || 30;
+      ctx.font = (bold ? 'bold ' : '') + size + 'px "Microsoft YaHei","PingFang SC",sans-serif';
+      ctx.fillStyle = color;
+      // 简单换行
+      var maxW = W - 128, line = '';
+      for (var i = 0; i < text.length; i++) {
+        var t = line + text[i];
+        if (ctx.measureText(t).width > maxW && line) {
+          ctx.fillText(line, 64, y); y += size * 1.5; line = text[i];
+        } else { line = t; }
+      }
+      if (line) { ctx.fillText(line, 64, y); y += size * 1.5; }
+      y += 8;
+    });
+
+    if (footNote) {
+      ctx.font = '22px "Microsoft YaHei",sans-serif';
+      ctx.fillStyle = 'rgba(156,192,255,.7)';
+      ctx.fillText(footNote, 64, H - 66);
+    }
+    ctx.font = '20px "Microsoft YaHei",sans-serif';
+    ctx.fillStyle = 'rgba(156,192,255,.45)';
+    ctx.fillText('光源 · 互动课堂', W - 250, H - 44);
+  }
+
+  function makeCanvas() {
+    var cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    return cv;
+  }
+
+  /* 注册 __APP__ */
+  function app(cfg) {
+    var cv = makeCanvas();
+    var api = {
+      ready: true,
+      snapshot: function () {
+        try {
+          var ctx = cv.getContext('2d');
+          ctx.clearRect(0, 0, W, H);
+          if (typeof cfg.drawSnapshot === 'function') {
+            cfg.drawSnapshot(ctx, W, H);
+          } else {
+            drawBase(ctx, cfg.title || '', cfg.lines ? cfg.lines() : [], cfg.footNote);
+          }
+          return cv.toDataURL('image/jpeg', 0.8);
+        } catch (e) { return ''; }
+      },
+      getAnswer: function () {
+        try { return cfg.getAnswer ? cfg.getAnswer() : null; } catch (e) { return null; }
+      },
+      getLayout: function () {
+        try { return cfg.getLayout ? cfg.getLayout() : {}; } catch (e) { return {}; }
+      },
+      applyLayout: function (l) {
+        try { if (cfg.applyLayout) cfg.applyLayout(l); } catch (e) {}
+      },
+      reset: function () {
+        try { if (cfg.reset) cfg.reset(); } catch (e) {}
+      }
+    };
+    global.__APP__ = api;
+    return api;
+  }
+
+  global.LC = { el: el, app: app, drawBase: drawBase, roundRect: roundRect, W: W, H: H };
+})(window);
+
+</script>
+<script>
+(function () {
+  'use strict';
+  if (new URLSearchParams(location.search).get('mini') === '1') document.body.classList.add('mini');
+
+  var ITEMS = [
+    { id: 'sun',    ic: '☀️', nm: '太阳', yes: true },
+    { id: 'torch',  ic: '🔦', nm: '点亮的手电筒', yes: true },
+    { id: 'candle', ic: '🕯️', nm: '点燃的蜡烛', yes: true },
+    { id: 'lamp',   ic: '💡', nm: '开着的台灯', yes: true },
+    { id: 'bug',    ic: '✨', nm: '萤火虫', yes: true },
+    { id: 'moon',   ic: '🌙', nm: '月亮', yes: false },
+    { id: 'mirror', ic: '🪞', nm: '镜子', yes: false },
+    { id: 'off',    ic: '🔌', nm: '关着的台灯', yes: false }
+  ];
+
+  var state = {};   // id -> {where:'yes'|'no'|null}
+  ITEMS.forEach(function (it) { state[it.id] = { where: null }; });
+
+  var pool = document.getElementById('pool');
+  var dropYes = document.querySelector('[data-drop="yes"]');
+  var dropNo = document.querySelector('[data-drop="no"]');
+  var basketYes = document.getElementById('basketYes');
+  var basketNo = document.getElementById('basketNo');
+  var nodes = {};
+
+  function buildCard(it) {
+    var c = LC.el('div', 'card');
+    c.setAttribute('data-id', it.id);
+    var ic = LC.el('span', 'ic', it.ic);
+    var nm = LC.el('span', '', it.nm);
+    c.appendChild(ic); c.appendChild(nm);
+    c.addEventListener('click', function (e) {
+      e.stopPropagation();
+      if (c._moved) { c._moved = false; return; }
+      selectedId = (selectedId === it.id) ? null : it.id;
+      render();
+    });
+    dragify(c, it.id);
+    nodes[it.id] = c;
+    return c;
+  }
+
+  var selectedId = null;
+
+  var exp = null;   // 实验判断：0 一样 / 1 不一样
+  var eBtns = [document.getElementById('exp0'), document.getElementById('exp1')];
+  function syncExp() {
+    eBtns.forEach(function (b, k) { if (b) b.classList.toggle('on', exp === k); });
+  }
+  eBtns.forEach(function (b, k) {
+    if (!b) return;
+    b.addEventListener('click', function () { exp = (exp === k) ? null : k; syncExp(); });
+  });
+
+  function dragify(card, id) {
+    var start = null, ghost = null, moved = false;
+    card.addEventListener('pointerdown', function (e) {
+      if (e.target !== card && e.target.parentNode !== card) return;
+      start = { x: e.clientX, y: e.clientY };
+      moved = false;
+      card.setPointerCapture && card.setPointerCapture(e.pointerId);
+    });
+    card.addEventListener('pointermove', function (e) {
+      if (!start) return;
+      var dx = e.clientX - start.x, dy = e.clientY - start.y;
+      if (!moved && Math.abs(dx) + Math.abs(dy) > 10) {
+        moved = true;
+        ghost = card.cloneNode(true);
+        ghost.className = 'card ghost';
+        ghost.style.left = e.clientX + 'px';
+        ghost.style.top = e.clientY + 'px';
+        document.body.appendChild(ghost);
+        card.classList.add('drag');
+      }
+      if (ghost) {
+        ghost.style.left = e.clientX + 'px';
+        ghost.style.top = e.clientY + 'px';
+        hoverBasket(e.clientX, e.clientY);
+      }
+    });
+    card.addEventListener('pointerup', function (e) {
+      if (!start) return;
+      if (ghost) {
+        var target = hitBasket(e.clientX, e.clientY);
+        if (target) { place(id, target); }
+        ghost.remove(); ghost = null;
+        card.classList.remove('drag');
+        hoverBasket(-1, -1);
+        card._moved = true;
+      }
+      start = null;
+    });
+    card.addEventListener('pointercancel', function () {
+      if (ghost) { ghost.remove(); ghost = null; }
+      card.classList.remove('drag'); start = null; hoverBasket(-1, -1);
+    });
+  }
+
+  function hitBasket(x, y) {
+    if (x < 0) return null;
+    var a = basketYes.getBoundingClientRect(), b = basketNo.getBoundingClientRect();
+    if (x >= a.left && x <= a.right && y >= a.top && y <= a.bottom) return 'yes';
+    if (x >= b.left && x <= b.right && y >= b.top && y <= b.bottom) return 'no';
+    return null;
+  }
+
+  function hoverBasket(x, y) {
+    var t = hitBasket(x, y);
+    basketYes.classList.toggle('hot', t === 'yes');
+    basketNo.classList.toggle('hot', t === 'no');
+  }
+
+  function place(id, where) {
+    var it = ITEMS.filter(function (o) { return o.id === id; })[0];
+    if (where === 'yes' && !it.yes) where = 'yes';       // 允许放错，留给课堂讨论
+    state[id].where = where;
+    render();
+  }
+
+  basketYes.addEventListener('click', function () {
+    if (selectedId) { var a = selectedId; selectedId = null; place(a, 'yes'); }
+  });
+  basketNo.addEventListener('click', function () {
+    if (selectedId) { var b = selectedId; selectedId = null; place(b, 'no'); }
+  });
+  pool.addEventListener('click', function (e) {
+    if (e.target === pool && selectedId) { selectedId = null; render(); }
+  });
+
+  function render() {
+    pool.innerHTML = ''; dropYes.innerHTML = ''; dropNo.innerHTML = '';
+    var n = 0, ny = 0;
+    ITEMS.forEach(function (it) {
+      var c = nodes[it.id] || buildCard(it);
+      nodes[it.id] = c;
+      c.classList.toggle('sel', selectedId === it.id);
+      var w = state[it.id].where;
+      if (w === 'yes') { dropYes.appendChild(c); n++; ny++; }
+      else if (w === 'no') { dropNo.appendChild(c); n++; }
+      else { pool.appendChild(c); }
+    });
+    document.getElementById('cnt').textContent = n;
+    document.getElementById('cntY').textContent = ny;
+    document.getElementById('poolTip').textContent = '还剩 ' + (ITEMS.length - n) + ' 个';
+  }
+
+  LC.app({
+    title: '辨光',
+    lines: function () {
+      var yes = [], no = [];
+      ITEMS.forEach(function (it) {
+        var st = state[it.id];
+        if (st.where === 'yes') yes.push(it.nm);
+        else if (st.where === 'no') no.push(it.nm);
+      });
+      return [
+        { text: '实验发现：' + (exp == null ? '（未选）' : (exp === 0 ? '两次的亮一样' : '第二次是镜子把光反射过去的')), size: 24, color: '#FFD68C' },
+        { text: '是光源：' + (yes.length ? yes.join('、') : '（空）'), color: '#7EE0B8' },
+        { text: '不是光源：' + (no.length ? no.join('、') : '（空）'), color: '#FFC46E' },
+        { text: '判断的依据：能不能自己发光，而且正在发光。', size: 24, color: '#9CC0FF' }
+      ];
+    },
+    getAnswer: function () {
+      var out = { exp: exp, yes: [], no: [] };
+      ITEMS.forEach(function (it) {
+        var st = state[it.id];
+        if (st.where === 'yes') out.yes.push(it.nm);
+        else if (st.where === 'no') out.no.push(it.nm);
+      });
+      return out;
+    },
+    getLayout: function () {
+      var l = {};
+      ITEMS.forEach(function (it) { l[it.id] = { w: state[it.id].where }; });
+      return { map: l, exp: exp };
+    },
+    applyLayout: function (l) {
+      if (!l || !l.map) return;
+      exp = (l.exp === 0 || l.exp === 1) ? l.exp : null;
+      syncExp();
+      ITEMS.forEach(function (it) {
+        var v = l.map[it.id];
+        if (!v) return;
+        state[it.id].where = (v.w === 'yes' || v.w === 'no') ? v.w : null;
+      });
+      render();
+    },
+    reset: function () {
+      selectedId = null;
+      exp = null; syncExp();
+      ITEMS.forEach(function (it) { state[it.id] = { where: null, nat: !!it.nat }; });
+      render();
+    }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

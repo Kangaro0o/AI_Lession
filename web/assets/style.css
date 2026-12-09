@@ -1,0 +1,890 @@
+:root{
+  --bg:#F4F6FB; --card:#FFFFFF; --line:#DCE3F0;
+  --ink:#1F2937; --sub:#6B7280;
+  --primary:#2F6FED; --primary-dark:#1E4FBF;
+  --ok:#16A34A; --bad:#DC2626; --warn:#F59E0B;
+  --radius:16px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+html,body{margin:0;padding:0;height:100%;}
+body{
+  font-family:"PingFang SC","Microsoft YaHei","Hiragino Sans GB",system-ui,sans-serif;
+  background:var(--bg); color:var(--ink); font-size:16px;
+}
+button{font-family:inherit;cursor:pointer;border:none;border-radius:10px;}
+.btn{
+  background:var(--primary); color:#fff; font-size:18px; font-weight:600;
+  padding:12px 22px; border-radius:12px; box-shadow:0 2px 6px rgba(47,111,237,.25);
+}
+.btn:active{transform:translateY(1px);}
+.btn.ghost{background:#fff;color:var(--primary);border:2px solid var(--primary);box-shadow:none;}
+.btn.grey{background:#E5E7EB;color:#374151;box-shadow:none;}
+.btn:disabled{opacity:.5;cursor:not-allowed;}
+
+/* ============ 学生端 ============ */
+.topbar{
+  display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+  padding:10px 16px;background:#fff;border-bottom:1px solid var(--line);
+  position:sticky;top:0;z-index:20;
+}
+.brand{font-size:20px;font-weight:700;color:var(--primary);}
+.group-pick{display:flex;align-items:center;gap:8px;font-size:16px;color:var(--sub);}
+.group-pick select{font-size:18px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:#fff;}
+/* 学生端顶栏的“任务一／任务二”任务栏：按要求隐藏（任务由老师切换，学生不需要看这排按钮）。
+   保留 HTML，改回 display:flex 即可恢复。 */
+.tabs{display:none;gap:10px;margin-left:auto;align-items:center;}
+/* 这两个按钮只显示“现在做哪一题”，由老师在电脑上切换，学生点不动 */
+.tab{
+  font-size:17px;font-weight:600;padding:10px 18px;border-radius:12px;
+  background:#EEF2FF;color:var(--primary);
+  cursor:not-allowed;opacity:.6;
+}
+.tab.active{background:var(--primary);color:#fff;opacity:1;}
+.tab-lock{font-size:13px;color:var(--sub);white-space:nowrap;}
+.wrap{padding:14px 16px 90px;max-width:1100px;margin:0 auto;}
+/* 任务一顶部的提示条按要求隐藏（保留 HTML，改回 display:block 即可恢复） */
+#task1 .tip{display:none;}
+
+.tip{
+  background:#FFF8E6;border:1px solid #FFE1A8;color:#8A5A00;
+  border-radius:12px;padding:10px 14px;font-size:16px;line-height:1.6;margin-bottom:12px;
+}
+.task{display:none;}
+.task.active{display:block;}
+.panel-title{font-size:17px;font-weight:700;margin:6px 0 10px;}
+
+/* 任务一：器官文字卡 */
+.pool{
+  display:flex;flex-wrap:wrap;gap:10px;min-height:96px;
+  background:#fff;border:2px dashed var(--line);border-radius:var(--radius);
+  padding:12px;transition:border-color .15s, background .15s;
+}
+.pool.drop-active{border-color:var(--primary);background:#F0F5FF;}
+.chip{
+  font-size:19px;font-weight:600;padding:12px 20px;border-radius:12px;
+  background:#EAF1FF;color:#1B4FD8;border:2px solid #C7DAFF;
+  touch-action:none;user-select:none;position:relative;
+}
+.chip.placed{background:#E8F8EE;border-color:#B7E4C7;color:#14803C;}
+.chip.dragging{opacity:.35;}
+.chip .dot{
+  position:absolute;top:-8px;right:-8px;width:22px;height:22px;border-radius:50%;
+  background:var(--warn);color:#fff;font-size:14px;line-height:22px;text-align:center;
+  display:none;
+}
+.chip.answered .dot{display:block;}
+.ghost-drag{
+  position:fixed;z-index:999;pointer-events:none;transform:translate(-50%,-50%);
+  font-size:19px;font-weight:600;padding:12px 20px;border-radius:12px;
+  background:#fff;color:#1B4FD8;border:2px solid var(--primary);
+  box-shadow:0 10px 24px rgba(0,0,0,.22);
+}
+.baskets{display:grid;grid-template-columns:1.05fr 1fr;gap:12px;margin:12px 0;}
+.basket{
+  background:#fff;border:2px solid var(--line);border-radius:var(--radius);
+  padding:14px;min-height:300px;          /* 按要求放大到约原来 2 倍面积 */
+}
+.basket.big{border-color:#BBE3C8;background:#F6FDF9;}
+.basket.small{border-color:#FFD9D9;background:#FFF8F8;}
+.basket h3{margin:0 0 8px;font-size:16px;}
+.basket h3 span{font-weight:400;color:var(--sub);font-size:14px;}
+.basket .drop{display:flex;flex-wrap:wrap;align-content:flex-start;gap:10px;min-height:238px;}
+.basket.drop-active{box-shadow:0 0 0 3px rgba(47,111,237,.25);}
+
+/* 通用底部提交条 */
+.submitbar{
+  position:fixed;left:0;right:0;bottom:0;z-index:30;
+  display:flex;align-items:center;gap:12px;
+  padding:10px 16px;background:rgba(255,255,255,.96);
+  border-top:1px solid var(--line);backdrop-filter:blur(6px);
+}
+.submitbar .status{font-size:16px;color:var(--sub);flex:1;min-width:0;}
+.submitbar .status b{color:var(--primary);}
+.submitbar .status.ok b{color:var(--ok);}
+
+/* ============ 任务二：把器官拖到人体轮廓图里，拼出逃跑路线 ============ */
+.routeboard{
+  display:flex;align-items:flex-start;gap:20px;flex-wrap:wrap;
+  background:#fff;border:2px solid var(--line);border-radius:var(--radius);
+  padding:16px;margin-bottom:12px;
+}
+
+/* 轮廓图舞台：按图片原始比例 (461:900) 缩放 */
+.route-stage{
+  position:relative;flex:0 0 auto;
+  height:min(58vh,560px);
+  aspect-ratio:461 / 900;
+}
+.route-body{
+  position:absolute;inset:0;width:100%;height:100%;
+  object-fit:contain;pointer-events:none;user-select:none;
+}
+
+/* 放到轮廓图里的器官：随意摆放、绝对定位、没有外框，只有器官本身 */
+.ocard.placed{
+  position:absolute;transform:translate(-50%,-50%);
+  border:none;background:transparent;padding:0;box-shadow:none;z-index:5;
+}
+.ocard.placed img{width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain;}
+.ocard.placed .nm{display:none;}
+.ocard.placed.wrong{outline:3px solid var(--bad);outline-offset:3px;border-radius:10px;}
+
+/* 右栏：器官图片池 */
+.organ-side{flex:1 1 320px;min-width:260px;}
+.organ-side-head{
+  display:flex;align-items:center;justify-content:space-between;
+  gap:12px;flex-wrap:wrap;margin-bottom:10px;
+}
+.organ-side-t{font-size:16px;font-weight:700;color:#374151;}
+.route-progress{
+  font-size:15px;font-weight:600;white-space:nowrap;
+  background:#EEF2FF;color:#1B4FD8;border-radius:10px;padding:6px 13px;
+}
+.route-progress.all{background:#E8F8EE;color:#12683A;}
+
+.organ-cards{display:flex;flex-wrap:wrap;gap:8px;min-height:104px;}
+.ocard{
+  flex:1 1 104px;max-width:132px;min-width:96px;
+  background:#fff;border:2px solid #C7DAFF;border-radius:14px;
+  padding:6px;display:flex;flex-direction:column;align-items:center;
+  touch-action:none;user-select:none;
+}
+.ocard img{width:78px;height:78px;object-fit:contain;pointer-events:none;}
+.ocard .nm{font-size:15px;font-weight:700;color:#1B4FD8;}
+.ocard.dragging{opacity:.3;}
+.ocard.picked{border-color:var(--warn);box-shadow:0 0 0 3px rgba(245,158,11,.2);}
+
+.organ-cards{display:flex;flex-wrap:wrap;gap:8px;min-height:104px;}
+.ocard{
+  flex:1 1 104px;max-width:132px;min-width:96px;
+  background:#fff;border:2px solid #C7DAFF;border-radius:14px;
+  padding:6px;display:flex;flex-direction:column;align-items:center;
+  touch-action:none;user-select:none;
+}
+.ocard img{width:78px;height:78px;object-fit:contain;pointer-events:none;}
+.ocard .nm{font-size:15px;font-weight:700;color:#1B4FD8;}
+.ocard.dragging{opacity:.3;}
+.ocard.picked{border-color:var(--warn);box-shadow:0 0 0 3px rgba(245,158,11,.2);}
+
+
+/* 器官功能显示区：在页面下方，不遮挡上面的拖拽框 */
+.factbox{
+  margin-top:14px;background:#fff;border:2px solid var(--line);border-radius:var(--radius);
+  padding:14px 16px;min-height:84px;display:flex;align-items:center;
+  transition:border-color .15s,background .15s;
+}
+.factbox.filled{border-color:#C7DAFF;background:#F7FAFF;}
+.factbox-hint{font-size:17px;color:#9AA6BC;}
+.factbox-body{display:none;width:100%;}
+.factbox.filled .factbox-hint{display:none;}
+.factbox.filled .factbox-body{display:block;}
+.factbox-name{font-size:19px;font-weight:700;color:var(--primary);margin-right:6px;}
+.factbox-text{font-size:18px;line-height:1.7;color:#26313F;}
+.factbox.flash{animation:factflash .5s ease;}
+@keyframes factflash{
+  0%{border-color:var(--primary);background:#EAF1FF;}
+  100%{border-color:#C7DAFF;background:#F7FAFF;}
+}
+
+/* 每个任务自己的操作按钮（任务一、任务二分开上传） */
+.task-actions{
+  display:flex;justify-content:flex-end;gap:12px;margin-top:16px;
+}
+
+/* 提交后在平板上反馈对错 */
+.result{display:none;margin-top:12px;border-radius:var(--radius);padding:14px 18px;font-size:18px;line-height:1.6;}
+.result.show{display:block;}
+.result b{font-size:19px;}
+.result .result-tip{display:block;margin-top:4px;font-size:16px;font-weight:400;opacity:.85;}
+.result.ok{background:#E8F8EE;border:2px solid #A7E3BE;color:#12683A;}
+.result.bad{background:#FFF3F0;border:2px solid #FFC7BC;color:#A62B12;}
+
+
+/* 提示条 */
+.toast{
+  position:fixed;left:50%;top:18px;transform:translate(-50%,-30px);
+  background:#111827;color:#fff;padding:12px 20px;border-radius:12px;
+  font-size:17px;z-index:200;opacity:0;transition:all .25s;pointer-events:none;
+  max-width:88vw;text-align:center;
+}
+.toast.show{opacity:1;transform:translate(-50%,0);}
+.toast.ok{background:#15803D;}
+.toast.bad{background:#B91C1C;}
+
+/* ============ 教师大屏 ============ */
+.t-join{display:flex;align-items:center;gap:12px;}
+.t-join img{
+  width:72px;height:72px;background:#fff;border-radius:10px;padding:4px;
+  box-shadow:0 2px 10px rgba(0,0,0,.35);
+}
+.t-url{
+  font-size:15px;color:#9FB6D9;background:#1B2A44;border:1px solid #2A3A58;
+  padding:6px 14px;border-radius:10px;white-space:nowrap;
+}
+.t-url b{color:#7FB2FF;font-size:18px;letter-spacing:.5px;}
+
+body.teacher{background:#0E1726;color:#E5EAF3;}
+.t-head{
+  display:flex;flex-direction:column;gap:6px;padding:8px 16px;
+  background:#131F33;border-bottom:1px solid #22314C;position:sticky;top:0;z-index:20;
+}
+.t-head-top{display:flex;align-items:center;gap:12px;}
+.t-head .t-title{font-size:18px;font-weight:800;color:#7FB2FF;white-space:nowrap;}
+.t-head .t-live{font-size:12px;color:#7C8CA6;white-space:nowrap;}
+.t-head-top .qr-icon{margin-left:auto;}
+.t-head-top .t-ctrl{margin-left:14px;}
+.t-head .t-quick{margin-left:auto;display:flex;gap:10px;flex-wrap:wrap;}
+.t-head button{
+  background:#22314C;color:#DCE6F7;font-size:13px;font-weight:600;padding:6px 12px;border-radius:8px;
+  white-space:nowrap;
+}
+.t-head button:hover{background:#2C3F61;}
+.t-head button.danger{background:#7F1D1D;}
+.t-body{padding:16px 22px 40px;}
+.t-sec{display:none;margin-bottom:26px;}
+
+/* ---------- 任务切换：一次只在屏幕上显示一个任务 ---------- */
+.t-right{margin-left:auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
+.t-tabs{display:flex;align-items:center;gap:6px;}
+.t-tab{
+  font-size:13px;font-weight:700;padding:5px 14px;border-radius:8px;white-space:nowrap;
+  background:#1E2E4A;color:#9CC0FF;border:2px solid #2A3A58;
+}
+.t-tab:hover{background:#25395C;}
+.t-tab.active{background:#2F6FED;color:#fff;border-color:#2F6FED;box-shadow:0 4px 16px rgba(47,111,237,.45);}
+.t-tabs-hint{font-size:14px;color:#5C6B85;}
+body.view-task1 #sec1{display:block;}
+body.view-task2 #sec2{display:block;}
+body.view-exp1 #sec3{display:block;}
+body.view-exp2 #sec4{display:block;}
+
+/* 还没选择任务时，屏幕中央给一句提示 */
+.t-empty{display:none;justify-content:center;align-items:center;min-height:44vh;}
+body:not(.view-task1):not(.view-task2):not(.view-exp1):not(.view-exp2) .t-empty{display:flex;}
+
+/* 实验一、实验二面板里没有器官可点，把最下面那条“点一点上面的器官”收起来 */
+body.view-exp1 .t-fact,
+body.view-exp2 .t-fact{display:none;}
+.t-empty-box{text-align:center;}
+.t-empty-t{font-size:28px;font-weight:700;color:#7C8CA6;margin-bottom:12px;}
+.t-empty-s{font-size:17px;color:#5C6B85;}
+.t-sec h2{font-size:20px;margin:0 0 12px;color:#9CC0FF;display:flex;align-items:center;gap:10px;}
+.t-sec h2 .badge{
+  font-size:14px;background:#1E2E4A;color:#9FB6D9;border-radius:999px;padding:2px 12px;font-weight:500;
+}
+/* 辨光第 1 页是教师演示、学生不用提交：顶部的「已提交 N 组」到第 2 页（分类）才显示 */
+#sec1:not(.t1-p2) h2 .badge{display:none;}
+.t-sec h2 .ans{font-size:14px;color:#6EE7A8;font-weight:500;}
+
+/* 实验一/实验二的面板标题，字号跟“注意点”一致 */
+#sec3 h2, #sec4 h2{font-size:18px;margin-bottom:18px;}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px;}
+.card{
+  background:#16233A;border:1px solid #24334F;border-radius:14px;padding:12px 14px;
+}
+.card .who{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:700;margin-bottom:8px;}
+.card .who .g{
+  background:#2F6FED;color:#fff;border-radius:8px;padding:2px 10px;font-size:15px;
+}
+.card .who .tag{margin-left:auto;font-size:13px;font-weight:600;padding:2px 10px;border-radius:999px;}
+.card .who .tag.ok{background:#14532D;color:#86EFAC;}
+.card .who .tag.bad{background:#7F1D1D;color:#FCA5A5;}
+.card .who .tag.partial{background:#78350F;color:#FCD34D;}
+.card .who .miss{font-size:12px;font-weight:600;padding:2px 9px;border-radius:999px;background:#78350F;color:#FCD34D;white-space:nowrap;}
+
+.card .chips{display:flex;flex-wrap:wrap;gap:6px;}
+.mini{
+  font-size:14px;font-weight:600;padding:5px 10px;border-radius:8px;background:#22314C;color:#C9D9F2;
+}
+.mini.ok{background:#14532D;color:#A7F3C8;}
+.mini.bad{background:#4C1D24;color:#F4A6A6;}
+.empty-hint{
+  color:#5C6B85;font-size:16px;border:1px dashed #2A3A58;border-radius:14px;padding:26px;text-align:center;
+}
+.chain{display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+.chain .step{display:flex;flex-direction:column;align-items:center;gap:2px;}
+.chain img{width:56px;height:56px;object-fit:contain;filter:drop-shadow(0 2px 4px rgba(0,0,0,.4));}
+.chain .nm{font-size:13px;color:#C9D9F2;}
+.chain .arrow{color:#4E6486;font-size:18px;}
+.chain .step.wrong img{outline:2px solid #DC2626;border-radius:8px;}
+.bar{height:8px;background:#22314C;border-radius:999px;overflow:hidden;margin-top:8px;}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,#2F6FED,#6EE7A8);}
+
+/* ---------- 大屏 · 任务二：老师指到哪一组，那一组整张图同比例放大 2 倍 ---------- */
+/* 注：是整张卡片（含人体轮廓 + 学生摆的所有器官）一起缩放，不是某个器官单独弹出来 */
+#board2 .card{
+  position:relative;
+  transform-origin:center center;
+  transition:transform .18s ease, box-shadow .18s ease;
+  cursor:zoom-in;
+}
+#board2 .card:hover{
+  box-shadow:0 0 0 2px #2F6FED, 0 10px 26px rgba(0,0,0,.5);
+}
+/* 点一下锁定放大，讲完点空白／再点一下／按 Esc 还原
+   注意：放大后仍要能点里面的器官看作用，所以这里不能用 pointer-events:none */
+#board2 .card.zoomed{
+  z-index:60;
+  cursor:zoom-out;
+  box-shadow:0 0 0 2px #2F6FED, 0 18px 60px rgba(0,0,0,.75);
+}
+/* 轮廓图里的器官：鼠标移上去变手型，提示“可以点” */
+#board2 .t-organ{cursor:pointer;}
+#board2 .t-organ:hover{filter:drop-shadow(0 0 5px rgba(127,178,255,.95));}
+/* ---------- 任务二：所有上传图片缩到 0.35 倍（10 个小组也能在同一页看全） ---------- */
+/* 轮廓图 210px → 74px（×0.35），卡片同步变小；点一下仍能整组放大看 */
+#board2{
+  grid-template-columns:repeat(auto-fill, 130px);
+  justify-content:center;
+  gap:10px;
+  padding:6px;
+}
+#board2 .card{padding:8px;}
+#board2 .card .who{font-size:12px;gap:4px;margin-bottom:4px;}
+#board2 .card .who .g{font-size:11px;padding:1px 6px;border-radius:6px;}
+#board2 .t-stage{max-width:74px;margin:3px auto 0;border-radius:6px;}
+
+/* ---------- 大屏 · 任务二：展示各组拼好的整张轮廓图 ---------- */
+.t-stage{
+  position:relative;width:100%;max-width:210px;margin:6px auto 0;
+  aspect-ratio:461 / 900;
+  background:#F7F9FC;border-radius:10px;overflow:hidden;
+}
+.t-bodyimg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;}
+.t-organ{position:absolute;transform:translate(-50%,-50%);object-fit:contain;}
+.t-organ.bad{outline:2px solid #EF4444;outline-offset:2px;border-radius:6px;}
+
+/* ---------- 大屏 · 实验面板 ---------- */
+.exp{background:#16233A;border:1px solid #24334F;border-radius:14px;padding:6px 22px;max-width:1100px;}
+.exp-row{display:flex;gap:18px;align-items:flex-start;padding:16px 0;border-top:1px solid #22314C;}
+.exp-row:first-child{border-top:none;}
+.exp-k{flex:0 0 auto;min-width:180px;font-size:52px;font-weight:800;color:#7FB2FF;}
+.exp-v{font-size:38px;line-height:1.6;color:#DCE6F7;}
+
+/* 实验二：左边注意事项 + 右边胃的蠕动动画 */
+.exp-with-media{display:flex;align-items:center;gap:48px;flex-wrap:wrap;max-width:1400px;}
+.exp-with-media .exp-text{flex:1 1 640px;}
+.exp-media{flex:0 0 auto;text-align:center;}
+.wei-gif{display:block;width:420px;max-width:100%;height:auto;border-radius:14px;box-shadow:0 8px 26px rgba(0,0,0,.45);}
+
+
+
+
+@keyframes weiChurn{
+  0%   {transform:scale(1,1)        rotate(0deg);}
+  20%  {transform:scale(.86,1.15)   rotate(-4.5deg);}
+  45%  {transform:scale(1.15,.85)   rotate(3.5deg);}
+  70%  {transform:scale(.88,1.13)   rotate(-3deg);}
+  100% {transform:scale(1,1)        rotate(0deg);}
+}
+.exp-media-cap{margin-top:12px;font-size:20px;color:#8FA3BF;}
+
+/* ---------- 大屏 · 手机投屏（整屏）---------- */
+.t-tab.t-cast{background:#14532D;color:#A7F3C0;border-color:#1E7A43;}
+.t-tab.t-cast.active{background:#22C55E;color:#062B14;border-color:#22C55E;}
+
+.cast-layer{
+  display:none;position:fixed;left:0;right:0;z-index:80;
+  top:120px;bottom:90px;                 /* 实际值由 JS 按顶栏/底部组号条的高度设置 */
+  background:rgba(6,12,22,.96);padding:22px;
+}
+.cast-layer.show{display:block;}
+/* ① 还没连上：怎么连 */
+.cast-guide{height:100%;display:flex;flex-direction:column;max-width:1560px;margin:0 auto;}
+.cast-head{display:flex;align-items:center;gap:18px;margin-bottom:14px;flex-wrap:wrap;}
+.cast-t{font-size:30px;font-weight:800;color:#9CC0FF;}
+.cast-hint{font-size:17px;color:#7C8CA6;flex:1;}
+.cast-close{
+  font-size:18px;font-weight:700;padding:12px 22px;border-radius:12px;cursor:pointer;
+  background:#7F1D1D;color:#FEE2E2;border:none;
+}
+.cast-body{display:flex;gap:24px;align-items:flex-start;}
+.cast-side{flex:0 0 300px;display:flex;flex-direction:column;align-items:center;gap:12px;}
+.cast-qr{width:230px;height:230px;background:#fff;border-radius:14px;padding:10px;}
+.cast-url{font-size:16px;color:#93A4BF;text-align:center;line-height:1.6;}
+.cast-url b{color:#7FB2FF;font-size:19px;}
+.cast-steps{flex:1;font-size:17px;line-height:2;color:#93A4BF;text-align:left;background:#16233A;
+  border:1px solid #24334F;border-radius:12px;padding:16px 20px;}
+.cast-steps b{color:#9CC0FF;}
+.cast-note{display:block;margin-top:8px;font-size:15px;color:#6B7C99;}
+.cast-count{font-size:17px;font-weight:700;color:#8AE0A8;}
+/* 以前“拍一张传一张”的照片，缩在下面一条 */
+.cast-photos{margin-top:18px;border-top:1px solid #1E2A40;padding-top:12px;}
+.cast-photos-head{font-size:15px;color:#6B7C99;margin-bottom:8px;}
+.cast-photos .cast-grid{height:190px;padding:0;}
+.cast-photos .cast-empty{font-size:17px;}
+/* 手机投来的照片：最多同时摆 3 张 */
+.cast-grid{display:grid;gap:12px;width:100%;height:100%;padding:12px;}
+.cast-grid img{width:100%;height:100%;min-height:0;object-fit:contain;border-radius:10px;background:#0B1320;}
+.cast-grid.n1{grid-template-columns:1fr;}
+.cast-grid.n2{grid-template-columns:1fr 1fr;}
+.cast-grid.n3{grid-template-columns:1fr 1fr;grid-template-rows:1.25fr 1fr;}
+.cast-grid.n3 img:first-child{grid-column:1 / -1;}
+.cast-empty{font-size:22px;color:#5C6B85;}
+/* ② 手机连上了：整屏铺满画面 */
+.cast-live{display:none;position:absolute;inset:0;background:#000;}
+.cast-live.show{display:block;}
+.cast-live img{width:100%;height:100%;object-fit:contain;display:block;background:#000;}
+.cast-live-tip{
+  position:absolute;left:50%;top:18px;transform:translateX(-50%);
+  font-size:16px;font-weight:700;color:#062B14;background:rgba(34,197,94,.92);
+  border-radius:999px;padding:8px 20px;opacity:0;transition:opacity .4s;
+}
+.cast-live-tip.show{opacity:1;}
+
+/* 实验一：标题、说明框、文字全部居中 */
+#sec3{text-align:center;}
+#sec3 .exp{margin-left:auto;margin-right:auto;}
+#sec3 .exp-row{justify-content:center;text-align:center;}
+
+/* 大屏上可以点的器官（任务一的器官标签、任务二轮廓图里的器官图） */
+.mini.clickable{cursor:pointer;}
+.mini.clickable:hover{background:#2C4A78;color:#fff;}
+.t-organ{cursor:pointer;}
+.t-organ:hover{filter:drop-shadow(0 0 6px rgba(127,178,255,.9));}
+
+/* ---------- 大屏 · 最下面「点器官看作用」的显示条 ---------- */
+.t-fact{
+  margin-top:20px;background:#16233A;border:2px solid #24334F;border-radius:14px;
+  padding:16px 22px;min-height:80px;display:flex;align-items:center;
+}
+.t-fact.flash{animation:tFactFlash .6s ease;}
+@keyframes tFactFlash{
+  0%{border-color:#7FB2FF;background:#1B2E4D;}
+  100%{border-color:#24334F;background:#16233A;}
+}
+.t-fact-hint{font-size:17px;color:#5C6B85;}
+.t-fact-body{display:none;width:100%;}
+.t-fact-body.show{display:block;}
+.t-fact-name{font-size:20px;font-weight:700;color:#7FB2FF;margin-right:8px;}
+.t-fact-text{font-size:18px;line-height:1.6;color:#DCE6F7;}
+
+/* ---------- 任务一：老师点「结束上传」后，按对错自动分成左右两栏 ---------- */
+#board1.split{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start;}
+
+/* 两栏做成醒目的色块：左边整块绿、右边整块红，远看也能分清 */
+.t-col{border-radius:18px;padding:16px;overflow:hidden;}   /* 只有纯色块，没有标题 */
+.t-col .grid{grid-template-columns:repeat(auto-fill,minmax(230px,1fr));}
+.t-col .card{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.14);}
+.t-col .empty-hint{border-color:rgba(255,255,255,.18);}
+
+/* 左栏：全部选对 */
+.t-col.ok{background:#0E2A1C;border:3px solid #22C55E;box-shadow:0 0 26px rgba(34,197,94,.28);}
+
+/* 右栏：有错的 */
+.t-col.bad{background:#111B2B;border:3px solid #3B82F6;box-shadow:0 0 26px rgba(59,130,246,.30);}
+
+/* 默认隐藏“正确答案 / 正确路线”，投屏时学生看不到；老师点右上角“显示答案”可临时调出 */
+body.hide-ans .ans{display:none;}
+
+/* ---------- 任务一：学生放错的器官（显示在大屏最下方，供讲评） ---------- */
+.t-wrong{display:none;margin-top:22px;background:#2A1620;border:1px solid #5B2B3A;border-radius:14px;padding:16px 20px;}
+body.view-task1 .t-wrong.show{display:block;}
+.t-wrong h3{margin:0 0 10px;font-size:19px;color:#FF9CA8;font-weight:700;}
+.wrong-item{display:flex;gap:16px;align-items:flex-start;padding:9px 0;border-top:1px solid #3A2130;}
+.wrong-item:first-child{border-top:none;}
+.wrong-name{flex:0 0 auto;min-width:150px;font-size:20px;font-weight:700;color:#FFD1D8;}
+.wrong-name em{display:block;font-style:normal;font-size:13px;font-weight:500;color:#E0778A;margin-top:2px;}
+.wrong-fact{font-size:17px;line-height:1.6;color:#E8DCE2;}
+
+
+/* ---------- 老师还没点任务 / 正在讲实验：盖住题目，学生自己切不了任务 ----------
+   上面的顶栏（选组号）和最下面的状态条保持可见，不挡着 */
+.wait-mask{
+  position:fixed;left:0;right:0;bottom:0;top:0;z-index:25;
+  display:none;align-items:center;justify-content:center;padding:24px;
+  background:rgba(244,246,251,.97);
+}
+.wait-mask.show{display:flex;}
+.wait-box{text-align:center;max-width:540px;}
+.wait-ico{font-size:64px;line-height:1;margin-bottom:18px;}
+.wait-t{font-size:30px;font-weight:700;color:var(--primary);margin-bottom:12px;}
+.wait-s{font-size:18px;line-height:1.7;color:var(--sub);}
+
+/* ---------- 老师在大屏点“结束上传”后，学生端顶部的提示 ---------- */
+.closed-bar{
+  display:none;flex-basis:100%;margin-top:8px;
+  background:#FFF3F0;border:2px solid #FFC7BC;color:#A62B12;
+  border-radius:12px;padding:10px 14px;font-size:17px;font-weight:600;text-align:center;
+}
+.closed-bar.show{display:block;}
+
+/* ---------- 任务一提交后锁定 ---------- */
+.lock-note{
+  display:none;margin-top:16px;
+  background:#EEF2FF;border:2px solid #C7DAFF;color:#1B4FD8;
+  border-radius:var(--radius);padding:14px 18px;font-size:18px;font-weight:600;text-align:center;
+}
+.lock-note.show{display:block;}
+#task1 .tip.dim{opacity:.55;}
+
+/* ---------- 大屏：结束上传按钮 ---------- */
+.t-ctrl{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+.t-ctrl-hint{font-size:14px;color:#7C8CA6;white-space:nowrap;}
+.t-head button.accept-on{background:#7F1D1D;color:#FCA5A5;}
+.t-head button.accept-off{background:#14532D;color:#86EFAC;}
+
+
+
+@media (max-width:640px){
+  .baskets{grid-template-columns:1fr;}
+  .slot{width:calc(50% - 6px);}
+  .ocard{width:calc(50% - 6px);}
+  .topbar{gap:8px;padding:8px 10px;}
+  .brand{font-size:17px;}
+  .tab{font-size:15px;padding:8px 12px;}
+  .wrap{padding:10px 10px 96px;}
+}
+
+/* ============ 任务一（3D 版）：从模型上把器官拖到左右两个框 ============ */
+.t13d-wrap{display:flex;gap:12px;align-items:stretch;height:calc(100vh - 190px);min-height:400px;}
+.t13d-box{
+  flex:0 0 50%;display:flex;flex-direction:column;background:#fff;
+  border:3px solid var(--line);border-radius:var(--radius);padding:10px;
+  transition:border-color .15s,background .15s;
+}
+.t13d-box h3{margin:0 0 8px;font-size:17px;text-align:center;line-height:1.35;}
+.t13d-pick{border-color:#B7E4C7;}
+.t13d-no{border-color:#C7DAFF;}
+.t13d-no{border-color:#C7DAFF;}
+.t13d-pick.drop-active{border-color:#16A34A;background:#F0FDF4;}
+.t13d-no.drop-active{border-color:#2F6FED;background:#F0F5FF;}
+.t13d-drop{
+  flex:1;min-height:120px;display:flex;flex-wrap:wrap;align-content:flex-start;
+  gap:8px;border:2px dashed var(--line);border-radius:12px;padding:8px;
+  background:#FAFBFE;overflow:auto;
+}
+.o3d-chip{
+  font-size:16px;font-weight:600;padding:8px 12px;border-radius:10px;
+  background:#E8F8EE;color:#14803C;border:2px solid #B7E4C7;cursor:pointer;
+}
+.t13d-no .o3d-chip{background:#EAF1FF;color:#1B4FD8;border-color:#C7DAFF;}
+.t13d-stage{
+  position:relative;flex:1;min-width:0;border-radius:var(--radius);overflow:hidden;
+  background:radial-gradient(circle at 50% 35%,#1b2739,#0a1119);
+  border:2px solid var(--line);touch-action:none;
+}
+.t13d-stage canvas{display:block;position:relative;z-index:1;}
+.o3d-frame{position:absolute;inset:0;width:100%;height:100%;border:0;background:#0a1119;}
+.o3d-ghost{
+  position:fixed;z-index:120;transform:translate(-50%,-50%);pointer-events:none;
+  font-size:16px;font-weight:800;color:#fff;background:#2F6FED;border-radius:999px;
+  padding:6px 16px;box-shadow:0 6px 18px rgba(0,0,0,.4);
+}
+body.dragging-organ{cursor:grabbing;}
+.t13d-stage canvas.locked{cursor:default;}
+.t13d-labels{position:absolute;inset:0;pointer-events:none;z-index:5;}
+.o3d-label{
+  position:absolute;transform:translate(-50%,-50%);white-space:nowrap;
+  font-size:15px;font-weight:700;color:#EAF2FA;text-shadow:0 1px 2px #000;
+  background:rgba(12,20,32,.72);border:1px solid rgba(140,180,255,.45);
+  border-radius:999px;padding:3px 10px;pointer-events:auto;cursor:grab;
+  transition:background .15s,border-color .15s;
+}
+.o3d-label.dragging{background:#2F6FED;border-color:#8FB6FF;cursor:grabbing;z-index:9;}
+.t13d-labels.locked .o3d-label{pointer-events:none;cursor:default;}
+.t13d-loading{
+  position:absolute;inset:0;z-index:7;display:flex;align-items:center;justify-content:center;
+  font-size:20px;color:#9CC0FF;background:rgba(8,14,22,.9);
+}
+.t13d-hint{
+  position:absolute;left:50%;bottom:10px;z-index:6;transform:translateX(-50%);white-space:nowrap;
+  font-size:14px;color:#93A4BF;background:rgba(8,14,22,.66);border-radius:999px;padding:6px 14px;
+  pointer-events:none;                    /* 只是提示文字，别挡住下面的器官名字 */
+}
+@media (max-width:900px){                 /* 平板竖屏：模型在上，两个框在下并排 */
+  .t13d-wrap{flex-wrap:wrap;height:auto;}
+  .t13d-stage{order:-1;flex:1 1 100%;height:52vh;}
+  .t13d-box{flex:1 1 42%;}
+}
+
+/* ============ 教师端首页（教材版本 + 动画 + 开始上课 + 15 组号） ============ */
+body.home .t-head, body.home .t-body, body.home .t-groupbar,
+body.home .annot-btn, body.home .annot-tools, body.home .annot-canvas { display: none !important; }
+.home-page{
+  display:none;position:fixed;inset:0;z-index:40;flex-direction:column;padding:18px 24px;
+  background:radial-gradient(circle at 50% 28%,#12203a,#070b12);color:#eaf2fa;
+}
+body.home .home-page{display:flex;}
+.home-top{display:flex;align-items:flex-start;justify-content:space-between;}
+.home-book{font-size:30px;font-weight:800;color:#9CC0FF;letter-spacing:2px;}
+.home-mid{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:16px;min-height:0;}
+.home-gif{height:33vh;max-height:36vh;border-radius:18px;object-fit:contain;background:#0b1220;}
+.home-gif-fallback{height:33vh;display:none;align-items:center;justify-content:center;font-size:110px;}
+.home-start{
+  font-size:30px;font-weight:800;padding:18px 64px;border:none;border-radius:999px;cursor:pointer;
+  background:#22C55E;color:#052e16;box-shadow:0 10px 30px rgba(34,197,94,.35);
+}
+.home-start:active{transform:scale(.98);}
+.home-bottom{display:flex;align-items:center;gap:12px;}
+.group-strip{flex:1;display:flex;gap:7px;}
+.group-strip .gchip{
+  flex:1 1 0;min-width:0;text-align:center;font-size:18px;font-weight:800;padding:10px 0;
+  border-radius:10px;background:#1b2740;color:#8ba0c0;border:2px solid #263552;cursor:pointer;
+}
+.group-strip .gchip.picked{background:#14532D;color:#86EFAC;border-color:#22C55E;}
+.group-strip .gchip.done{background:#12335F;color:#93C5FD;border-color:#3B82F6;}
+.kick-all{
+  font-size:16px;font-weight:700;padding:12px 18px;border-radius:10px;white-space:nowrap;
+  border:2px solid #7F1D1D;background:#2B1116;color:#FCA5A5;cursor:pointer;
+}
+
+/* ============ 二维码图标 + 放大层（首页和各页面共用） ============ */
+.qr-icon{
+  display:flex;flex-direction:column;align-items:center;gap:4px;background:none;border:none;
+  cursor:pointer;color:#9CC0FF;font-size:13px;padding:0;
+}
+.qr-icon img{width:26px;height:26px;background:#fff;border-radius:5px;padding:2px;}
+.qr-layer{display:none;position:fixed;inset:0;z-index:95;background:rgba(4,8,14,.92);
+  align-items:center;justify-content:center;}
+.qr-layer.show{display:flex;}
+.qr-big-box{text-align:center;}
+.qr-big-box img{width:min(60vh,60vw);height:min(60vh,60vw);background:#fff;padding:24px;border-radius:0;image-rendering:pixelated;}
+.qr-big-tip{margin-top:16px;font-size:22px;color:#9CC0FF;}
+
+/* ============ 上课界面底部：15 个小组（灰/绿/蓝） ============ */
+.t-groupbar{
+  position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;gap:5px;align-items:center;
+  padding:4px 12px;background:rgba(10,16,26,.94);border-top:1px solid #1E2A40;
+}
+.t-groupbar .gchip{
+  flex:1 1 0;min-width:0;text-align:center;font-size:12px;font-weight:800;padding:3px 0;
+  border-radius:8px;background:#1b2740;color:#8ba0c0;border:2px solid #263552;cursor:default;
+}
+.t-groupbar .gchip.picked{background:#14532D;color:#86EFAC;border-color:#22C55E;}
+.t-groupbar .gchip.done{background:#12335F;color:#93C5FD;border-color:#3B82F6;cursor:pointer;}
+body.hide-groupbar .t-groupbar{display:none;}
+
+/* ============ 老师的批注：按钮可拖动，工具条向左/右展开，笔迹画在整屏 ============ */
+.annot-canvas{position:fixed;inset:0;z-index:88;display:none;touch-action:none;}
+.annot-canvas.on{display:block;pointer-events:none;}      /* 平时只显示笔迹，不吃点击 */
+.annot-canvas.drawing{pointer-events:auto;cursor:crosshair;}  /* 批注打开时才能画 */
+.annot-btn{
+  position:fixed;left:26px;bottom:64px;z-index:90;width:62px;height:62px;border-radius:50%;
+  border:none;background:#2F6FED;color:#fff;font-size:26px;cursor:grab;
+  box-shadow:0 6px 18px rgba(0,0,0,.45);touch-action:none;
+}
+.annot-btn:active{cursor:grabbing;transform:scale(.97);}
+.annot-btn.off{background:#334155;}
+/* 批注按钮：小圆，贴在顶栏「暂停/继续任务」按钮后面（2026-12-09 由左下角的大圆挪来）。
+   必须保持悬浮定位：批注打开后画笔层铺满全屏（层级 88），按钮层级要更高才点得到、拖得动。
+   位置由 teacher.js 计算（跟在「暂停/继续任务」右侧），教师拖动后就留在拖到的位置。 */
+#annotBtn{
+  position:fixed;left:0;top:0;right:auto;bottom:auto;z-index:90;
+  width:30px;height:30px;padding:0;border:none;border-radius:50%;
+  display:inline-flex;align-items:center;justify-content:center;
+  font-size:15px;line-height:1;box-shadow:0 2px 8px rgba(0,0,0,.4);
+}
+#annotBtn:hover{background:#3B7BF5;}
+#annotBtn.off{background:#334155;}
+.annot-tools{
+  position:fixed;z-index:91;display:none;gap:8px;align-items:center;background:#16233A;
+  border:1px solid #24334F;border-radius:14px;padding:8px;box-shadow:0 8px 24px rgba(0,0,0,.5);
+}
+.annot-tools.show{display:flex;}
+.annot-tools button{
+  font-size:16px;font-weight:700;padding:10px 14px;border-radius:10px;border:none;
+  background:#22304d;color:#BFD3F5;cursor:pointer;white-space:nowrap;
+}
+.annot-tools button:active{transform:scale(.97);}
+.annot-tools button.on{background:#2F6FED;color:#fff;}
+
+/* ============ 点组号看该组作答 ============ */
+.group-pop{display:none;position:fixed;inset:0;z-index:96;background:rgba(4,8,14,.9);
+  align-items:center;justify-content:center;padding:28px;}
+.group-pop.show{display:flex;}
+.group-pop-box{
+  background:#111d2f;border:2px solid #2b3d5c;border-radius:18px;width:100%;max-width:1100px;
+  max-height:86vh;display:flex;flex-direction:column;padding:18px;
+}
+.group-pop-head{display:flex;align-items:center;justify-content:space-between;
+  font-size:24px;font-weight:800;color:#9CC0FF;margin-bottom:12px;}
+.group-pop-head button{font-size:16px;padding:8px 16px;border-radius:10px;border:none;
+  background:#7F1D1D;color:#FEE2E2;cursor:pointer;}
+.group-pop-body{overflow:auto;}
+.group-pop-body .card{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.14);}
+
+/* ============ 学生端：屏幕被锁定时右上角的小提示（不挡主界面） ============ */
+.lock-tip{
+  position:fixed;right:12px;top:8px;z-index:70;display:none;font-size:14px;font-weight:700;
+  color:#FECACA;background:rgba(127,29,29,.92);border-radius:999px;padding:6px 14px;
+  pointer-events:none;
+}
+.lock-tip.show{display:block;}
+/* 学生端也要能看到老师的批注（只读） */
+.annot-canvas.stu{display:block;pointer-events:none;z-index:60;}
+
+/* ============ 学生端：遮罩里的 15 个组号（扫码进来先选组号） ============ */
+.pick-grid{
+  display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-top:22px;
+  max-width:540px;margin-left:auto;margin-right:auto;
+}
+.pick-g{
+  font-size:22px;font-weight:800;padding:16px 0;border:none;border-radius:14px;
+  background:#EAF1FF;color:#1B4FD8;cursor:pointer;
+}
+.pick-g:active{transform:scale(.96);}
+@media (max-width:640px){
+  .pick-grid{grid-template-columns:repeat(5,1fr);gap:8px;}
+  .pick-g{font-size:19px;padding:13px 0;}
+}
+
+/* ============ 3D 区里的演示按钮：名称/食物旅行/拆分/复位/正视角 ============ */
+.o3d-tools{
+  position:absolute;left:10px;top:10px;z-index:7;display:flex;gap:6px;flex-wrap:wrap;
+}
+.o3d-tools button{
+  font-size:13px;font-weight:700;padding:6px 12px;border-radius:9px;cursor:pointer;
+  background:rgba(16,26,42,.86);color:#BFD3F5;border:1px solid #2b3d5c;
+}
+.o3d-tools button:hover{background:#22304d;}
+.o3d-tools button.on{background:#2F6FED;color:#fff;border-color:#2F6FED;}
+
+/* ============ 任务一：整块换成新的 3D 课件（铺满中间区域） ============ */
+.t1stage{
+  position:relative;width:100%;height:calc(100vh - 190px);min-height:400px;
+  border-radius:var(--radius);overflow:hidden;background:#070b11;border:2px solid var(--line);
+}
+.t1stage iframe{width:100%;height:100%;border:0;display:block;}
+.t1loading{
+  position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;gap:14px;
+  align-items:center;justify-content:center;background:#0a1119;color:#8FA8C8;font-size:20px;
+}
+.t1loading.hide{display:none;}
+.t1loading .spin{
+  width:44px;height:44px;border-radius:50%;border:4px solid rgba(120,170,220,.25);
+  border-top-color:#6FC3FF;animation:spin 1s linear infinite;
+}
+@keyframes spin{to{transform:rotate(360deg);}}
+
+/* 学生端：手机屏幕小，给 3D 区留更多高度 */
+@media (max-width:820px){
+  .t1stage{height:calc(100vh - 210px);min-height:340px;}
+}
+
+/* 任务一提交后：锁住 3D 课件，学生不能再拖 */
+.t1stage.locked iframe{pointer-events:none;filter:brightness(.72) saturate(.85);}
+
+/* ============ 教师端：同时看多个小组的作答（最多 4 组，2 × 2） ============ */
+#groupPop .group-pop-box{width:min(1300px,92vw);max-height:88vh;}
+#groupPopBody{
+  display:grid;grid-template-columns:repeat(2,1fr);gap:14px;
+  align-items:start;max-height:72vh;overflow:auto;
+}
+#groupPopBody:empty{display:block;}
+.gcard-wrap{background:#0F1A2B;border:1px solid #22304d;border-radius:12px;padding:12px;}
+.gcard-title{font-size:17px;font-weight:700;color:#9CC0FF;margin-bottom:8px;}
+.gcard-empty{color:#8ba0c0;font-size:16px;padding:6px 2px;}
+#groupBar .gchip.sel{outline:3px solid #6FC3FF;outline-offset:2px;}
+#t1tip{
+  position:fixed;left:50%;top:18px;transform:translate(-50%,-150%);
+  z-index:200;background:#7F1D1D;color:#fff;font-size:18px;font-weight:700;
+  padding:10px 22px;border-radius:12px;transition:transform .2s;pointer-events:none;
+}
+#t1tip.show{transform:translate(-50%,0);}
+
+/* ============ 上课后点「投屏」：只占中间区域（不盖顶栏 / 底部组号条 / 批注） ============ */
+/* 手机还没连上时的提示（大字，投影可读） */
+.cast-notconn{
+  position:absolute;inset:0;display:none;align-items:center;justify-content:center;
+  flex-direction:column;gap:18px;background:#0B1320;text-align:center;padding:24px;
+}
+.cast-notconn.show{display:flex;}
+.cast-notconn .big{font-size:46px;font-weight:800;color:#FFD479;line-height:1.4;}
+.cast-notconn .sub{font-size:22px;color:#8FA3BF;}
+/* 投屏画面右上角/右下角的按钮：返回 + 旋转 */
+.cast-tools{
+  position:absolute;right:20px;bottom:20px;z-index:6;display:flex;gap:12px;
+}
+.cast-tools button{
+  font:18px/1 inherit;font-weight:700;padding:14px 26px;border-radius:12px;cursor:pointer;
+  background:rgba(30,48,68,.94);color:#CFE2F5;border:1px solid #2A3A57;
+}
+.cast-tools button:hover{background:#2C3F61;}
+.cast-tools button:hover{background:#2C3F61;}
+.cast-tools button.back{background:#B91C1C;color:#fff;border-color:#B91C1C;}
+
+/* ============ 投屏界面左上角：手机连接状态（常驻，老师一眼可见） ============ */
+.cast-status{
+  position:absolute;left:18px;top:18px;z-index:7;
+  display:flex;align-items:center;gap:10px;
+  font:16px/1 inherit;font-weight:700;
+  background:rgba(10,17,28,.88);border:1px solid #2A3A57;border-radius:999px;
+  padding:10px 20px 10px 16px;max-width:70%;
+}
+.cast-status .dot{
+  flex:0 0 auto;width:12px;height:12px;border-radius:50%;background:#6B7C99;
+}
+.cast-status .txt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+/* 正在投屏 */
+.cast-status.on{border-color:rgba(34,197,94,.6);color:#A7F3C0;}
+.cast-status.on .dot{background:#22C55E;box-shadow:0 0 12px #22C55E;}
+/* 手机已连、还没出画面 */
+.cast-status.ready{border-color:rgba(251,191,36,.6);color:#FDE68A;}
+.cast-status.ready .dot{background:#FBBF24;box-shadow:0 0 12px #FBBF24;}
+/* 手机没连上 */
+.cast-status.off{border-color:rgba(239,68,68,.55);color:#FCA5A5;}
+.cast-status.off .dot{background:#EF4444;}
+.cast-status .txt b{color:#9CC0FF;font-weight:700;}
+/* 从“没连上”变成“有画面”时，给个绿色一闪的提示 */
+.cast-status.flash{animation:castFlash .9s ease-out 2;}
+@keyframes castFlash{
+  0%,100%{box-shadow:none;}
+  50%{box-shadow:0 0 0 6px rgba(34,197,94,.28);}
+}
+
+
+/* 首页右上角的扫码图标：高度与左边那行字（实测 40px）齐平 */
+.home-top .qr-icon img{width:40px;height:40px;border-radius:6px;padding:2px;}
+
+/* ============ 顶栏「首页」按钮 ============ */
+.t-tab.t-home{background:#4A3410;color:#FBD38D;border-color:#8B5E1A;}
+.t-tab.t-home:hover{background:#5E4415;}
+
+/* ============ 组号弹层：单组 = 可操作的 3D 界面 ============ */
+#groupPopBody.one{display:block;}
+.ans-wrap{
+  width:100%;height:70vh;min-height:400px;border-radius:12px;overflow:hidden;
+  background:#070b11;border:1px solid #22304d;
+}
+.ans-frame{width:100%;height:100%;border:0;display:block;}
+
+/* ============ 组号弹层：多组 = 学生提交时的截图（只看，不能操作） ============ */
+.gshot{
+  width:100%;display:block;border-radius:10px;background:#070b11;
+  border:1px solid #22304d;
+}
+.gshot-wrap{font-size:15px;color:#8FA3BF;margin-top:6px;}
+
+/* ============ 学生端：老师已发布任务、但还没选组号时的提示（在 15 个组号下方） ============ */
+.pick-tip{
+  margin:22px auto 0;max-width:660px;
+  font-size:24px;font-weight:800;color:#FFD479;line-height:1.5;
+  background:rgba(120,95,30,.30);border:2px solid rgba(255,200,110,.58);
+  border-radius:14px;padding:14px 22px;
+}
+.pick-tip:empty{display:none;}
+
+/* ============ 任务一区域顶部：老师正在看某个小组时的横幅 ============ */
+.ans-banner{
+  position:absolute;left:0;right:0;top:0;z-index:9;display:none;
+  align-items:center;gap:16px;padding:11px 18px;
+  background:rgba(12,22,36,.95);border-bottom:1px solid rgba(110,175,235,.48);
+  font-size:17px;font-weight:700;color:#9CC0FF;
+}
+.ans-banner.show{display:flex;}
+.ans-banner #ansBannerTxt{
+  flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.ans-banner button{
+  flex:0 0 auto;font:16px/1 inherit;font-weight:700;padding:9px 20px;
+  border-radius:10px;cursor:pointer;background:#B91C1C;color:#fff;border:none;
+}
+.ans-banner button:hover{background:#D22B2B;}
+
+/* 全部退回重选：只贴在首页底部小组条右上方，所有任务页都不显示 */
+.kick-all{position:fixed;right:104px;bottom:77px;z-index:41;font-size:14px;font-weight:700;
+  padding:7px 12px;border-radius:9px;opacity:.82;}
+.kick-all:hover{opacity:1;}
+body:not(.home) .kick-all, body.hide-groupbar .kick-all{display:none !important;}

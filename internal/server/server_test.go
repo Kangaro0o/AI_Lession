@@ -1,0 +1,712 @@
+package server
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"crypto/tls"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Kangaro0o/AI_Lession/internal/state"
+	"github.com/Kangaro0o/AI_Lession/internal/store"
+	"github.com/Kangaro0o/AI_Lession/web"
+	"github.com/coder/websocket"
+)
+
+func newTestServer(t *testing.T) (*Server, *httptest.Server, string) {
+	t.Helper()
+	base := t.TempDir()
+	st, err := store.Open(filepath.Join(base, "data", "classroom.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mgr, err := state.NewManager(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mgr.ResetEphemeral()
+	mgr.SetServerInfo("http://192.0.2.10:8100", state.SiteName, state.GroupMax)
+	s, err := New(Config{
+		WebFS:          web.FS,
+		BaseDir:        base,
+		DataDir:        filepath.Join(base, "data"),
+		PhotosDir:      filepath.Join(base, "photos"),
+		Site:           state.SiteName,
+		GroupMax:       state.GroupMax,
+		HTTPPort:       8100,
+		Manager:        mgr,
+		DefaultSaveDir: filepath.Join(base, "exports"),
+		AnnotWait:      300 * time.Millisecond,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.SetHTTPSURL("https://192.0.2.10:8443")
+	ts := httptest.NewServer(s)
+	t.Cleanup(func() {
+		ts.Close()
+		st.Close()
+	})
+	return s, ts, base
+}
+
+func postJSON(t *testing.T, ts *httptest.Server, path string, body any) map[string]any {
+	t.Helper()
+	raw, _ := json.Marshal(body)
+	resp, err := http.Post(ts.URL+path, "application/json", bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	data, _ := io.ReadAll(resp.Body)
+	var out map[string]any
+	if err := json.Unmarshal(data, &out); err != nil {
+		t.Fatalf("POST %s: bad json %q: %v", path, string(data), err)
+	}
+	return out
+}
+
+func getJSON(t *testing.T, ts *httptest.Server, path string) map[string]any {
+	t.Helper()
+	resp, err := http.Get(ts.URL + path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	data, _ := io.ReadAll(resp.Body)
+	var out map[string]any
+	if err := json.Unmarshal(data, &out); err != nil {
+		t.Fatalf("GET %s: bad json %q: %v", path, string(data), err)
+	}
+	return out
+}
+
+func getState(t *testing.T, ts *httptest.Server) map[string]any {
+	return getJSON(t, ts, "/api/state")
+}
+
+func imageDataURL(n int) string {
+	b := make([]byte, n)
+	b[0], b[1], b[2] = 0xFF, 0xD8, 0xFF
+	for i := 3; i < n; i++ {
+		b[i] = byte(i)
+	}
+	return "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(b)
+}
+
+func TestStaticRoutesMIMEAndRange(t *testing.T) {
+	_, ts, _ := newTestServer(t)
+	cases := map[string]string{
+		"/":                       "text/html",
+		"/student.html":           "text/html",
+		"/teacher":                "text/html",
+		"/teacher.html":           "text/html",
+		"/cast":                   "text/html",
+		"/cast.html":              "text/html",
+		"/diag.html":              "text/html",
+		"/task1-mock.html":        "text/html",
+		"/assets/style.css":       "text/css",
+		"/assets/teacher.js":      "javascript",
+		"/assets/earth.html":      "text/html",
+		"/assets/hero.png":        "image/png",
+		"/assets/task3_setup.jpg": "image/jpeg",
+		"/assets/night.mp4":       "video/mp4",
+		"/cast.apk":               "application/vnd.android.package-archive",
+		"/qr.svg":                 "image/svg+xml",
+	}
+	for p, want := range cases {
+		resp, err := http.Get(ts.URL + p)
+		if err != nil {
+			t.Fatalf("%s: %v", p, err)
+		}
+		ct := resp.Header.Get("Content-Type")
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("%s: status %d", p, resp.StatusCode)
+		}
+		if !strings.Contains(ct, want) {
+			t.Fatalf("%s: content-type %q, want %q", p, ct, want)
+		}
+	}
+
+	req, _ := http.NewRequest(http.MethodGet, ts.URL+"/assets/night.mp4", nil)
+	req.Header.Set("Range", "bytes=0-99")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusPartialContent {
+		t.Fatalf("range status %d", resp.StatusCode)
+	}
+	if len(body) != 100 {
+		t.Fatalf("range length %d", len(body))
+	}
+	if !strings.HasPrefix(resp.Header.Get("Content-Range"), "bytes 0-99/") {
+		t.Fatalf("content-range %q", resp.Header.Get("Content-Range"))
+	}
+
+	// Teacher has all six entries; student has the pause overlay markup.
+	for _, probe := range []struct{ path, want string }{
+		{"/teacher", "id=\"homeBtn\""}, {"/teacher", "id=\"introBtn\""},
+		{"/teacher", "data-view=\"task1\""}, {"/teacher", "data-view=\"task3\""},
+		{"/teacher", "data-view=\"task4\""}, {"/teacher", "id=\"castBtn\""},
+		{"/student.html", "id=\"pause1\""}, {"/student.html", "id=\"pickGrid\""},
+	} {
+		r, err := http.Get(ts.URL + probe.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(r.Body)
+		r.Body.Close()
+		if !strings.Contains(string(b), probe.want) {
+			t.Fatalf("%s missing %s", probe.path, probe.want)
+		}
+	}
+
+	// The three teacher entry pages and the offline courseware must be real.
+	for _, p := range []string{"/teacher", "/assets/task1.html", "/assets/task3.html", "/assets/task4.html", "/assets/earth.html"} {
+		r, err := http.Get(ts.URL + p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(r.Body)
+		r.Body.Close()
+		if r.StatusCode != 200 || len(b) < 500 {
+			t.Fatalf("%s: status=%d len=%d", p, r.StatusCode, len(b))
+		}
+	}
+}
+
+func TestPathTraversalRejected(t *testing.T) {
+	s, _, _ := newTestServer(t)
+	for _, p := range []string{"/assets/../teacher.html", "/..%2fteacher.html", "/assets/%2e%2e/teacher.html"} {
+		req := httptest.NewRequest(http.MethodGet, p, nil)
+		rr := httptest.NewRecorder()
+		s.ServeHTTP(rr, req)
+		if rr.Code != http.StatusNotFound {
+			t.Fatalf("%s: status %d, want 404", p, rr.Code)
+		}
+	}
+}
+
+func TestStudentFlowAndDuplicates(t *testing.T) {
+	_, ts, _ := newTestServer(t)
+
+	if got := postJSON(t, ts, "/api/submit", map[string]any{"group": "1", "task": "task1"}); got["error"] != "not_started" {
+		t.Fatalf("submit before start: %v", got)
+	}
+	if got := postJSON(t, ts, "/api/pick", map[string]any{"group": "1", "dev": "pad-A"}); got["ok"] != true {
+		t.Fatalf("pick: %v", got)
+	}
+	if got := postJSON(t, ts, "/api/pick", map[string]any{"group": "1", "dev": "pad-B"}); got["error"] != "taken" {
+		t.Fatalf("conflict: %v", got)
+	}
+	if got := postJSON(t, ts, "/api/pick", map[string]any{"group": "1", "dev": "pad-A"}); got["ok"] != true {
+		t.Fatalf("same pad re-pick: %v", got)
+	}
+	if got := postJSON(t, ts, "/api/start", map[string]any{"started": true}); got["ok"] != true {
+		t.Fatalf("start: %v", got)
+	}
+	postJSON(t, ts, "/api/pause", map[string]any{"paused": false})
+	postJSON(t, ts, "/api/view", map[string]any{"view": "task1"})
+
+	shot := imageDataURL(600)
+	if got := postJSON(t, ts, "/api/submit", map[string]any{
+		"group": "1", "task": "task1", "answer": map[string]any{"yes": []any{"台灯"}},
+		"layout": map[string]any{"page": 2}, "shot": shot, "time": "10:01",
+	}); got["ok"] != true {
+		t.Fatalf("submit: %v", got)
+	}
+	state1 := getState(t, ts)
+	subs := state1["submissions"].(map[string]any)
+	rec, ok := subs["task1#1"].(map[string]any)
+	if !ok {
+		t.Fatalf("submission missing: %v", subs)
+	}
+	if _, hasShot := rec["shot"]; hasShot {
+		t.Fatalf("shot leaked into /api/state")
+	}
+
+	// Duplicate submission is ignored (same answer remains).
+	if got := postJSON(t, ts, "/api/submit", map[string]any{
+		"group": "1", "task": "task1", "answer": map[string]any{"yes": []any{"别的"}},
+		"shot": imageDataURL(700), "time": "10:02",
+	}); got["duplicate"] != true {
+		t.Fatalf("duplicate: %v", got)
+	}
+	state2 := getState(t, ts)
+	rec2 := state2["submissions"].(map[string]any)["task1#1"].(map[string]any)
+	if fmt.Sprint(rec2["answer"]) == "" || !strings.Contains(fmt.Sprint(rec2["answer"]), "台灯") {
+		t.Fatalf("duplicate overwrote answer: %v", rec2["answer"])
+	}
+
+	// Snapshot endpoints.
+	resp, err := http.Get(ts.URL + "/api/shot?t=task1&g=1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 200 || len(body) != 600 || resp.Header.Get("Content-Type") != "image/jpeg" {
+		t.Fatalf("shot: %d len=%d ct=%s", resp.StatusCode, len(body), resp.Header.Get("Content-Type"))
+	}
+
+	// Switching tasks makes a late submission for the old task fail.
+	postJSON(t, ts, "/api/view", map[string]any{"view": "task3"})
+	if got := postJSON(t, ts, "/api/submit", map[string]any{"group": "2", "task": "task1"}); got["error"] != "not_current" {
+		t.Fatalf("not_current: %v", got)
+	}
+	if got := postJSON(t, ts, "/api/submit", map[string]any{"group": "2", "task": "task3", "answer": map[string]any{}}); got["ok"] != true {
+		t.Fatalf("task3 submit: %v", got)
+	}
+
+	// Save / list / view saved shot.
+	if got := postJSON(t, ts, "/api/save", map[string]any{
+		"group": "2", "task": "task3", "shot": imageDataURL(520), "layout": map[string]any{}, "time": "10:05",
+	}); got["ok"] != true || got["count"].(float64) != 1 {
+		t.Fatalf("save: %v", got)
+	}
+	saves := getJSON(t, ts, "/api/saves?t=task3&g=2")
+	items := saves["items"].([]any)
+	if len(items) != 1 || items[0].(map[string]any)["has"] != true {
+		t.Fatalf("saves: %v", saves)
+	}
+	resp, err = http.Get(ts.URL + "/api/saveShot?t=task3&g=2&i=0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 200 || len(b) != 520 {
+		t.Fatalf("saveShot: %d len=%d", resp.StatusCode, len(b))
+	}
+
+	// Annotations, including the long-poll path used when WebSocket is down.
+	if got := postJSON(t, ts, "/api/annot", map[string]any{
+		"op": "add", "stroke": map[string]any{"color": "#ff3b30", "width": 5, "pts": []any{[]any{0.1, 0.2}, []any{0.3, 0.4}}},
+	}); got["ok"] != true {
+		t.Fatalf("annot add: %v", got)
+	}
+	ask := getJSON(t, ts, "/api/annotAsk?after=0&locked=0")
+	if n, _ := ask["seq"].(float64); n <= 0 {
+		t.Fatalf("annotAsk: %v", ask)
+	}
+	if strokes, _ := ask["strokes"].([]any); len(strokes) != 1 {
+		t.Fatalf("annotAsk strokes: %v", ask)
+	}
+	postJSON(t, ts, "/api/annot", map[string]any{"op": "undo"})
+	if got := getState(t, ts); len(got["annot"].([]any)) != 0 {
+		t.Fatalf("undo failed: %v", got["annot"])
+	}
+
+	// Pause then continue archives the current round and clears answers.
+	postJSON(t, ts, "/api/pause", map[string]any{"paused": true})
+	st := getState(t, ts)
+	if st["paused"] != true {
+		t.Fatalf("paused: %v", st["paused"])
+	}
+	postJSON(t, ts, "/api/pause", map[string]any{"paused": false})
+	st = getState(t, ts)
+	if len(st["submissions"].(map[string]any)) != 0 {
+		t.Fatalf("continue should clear current submissions: %v", st)
+	}
+	if st["round"].(float64) != 2 {
+		t.Fatalf("round: %v", st["round"])
+	}
+	rounds := st["rounds"].(map[string]any)
+	if len(rounds["1"].(map[string]any)) != 2 {
+		t.Fatalf("round archive: %v", rounds)
+	}
+}
+
+func TestRejectNonImageUpload(t *testing.T) {
+	_, ts, _ := newTestServer(t)
+	postJSON(t, ts, "/api/start", map[string]any{"started": true})
+	postJSON(t, ts, "/api/pause", map[string]any{"paused": false})
+	postJSON(t, ts, "/api/view", map[string]any{"view": "task1"})
+	raw, _ := json.Marshal(map[string]any{
+		"group": "1", "task": "task1", "shot": "data:text/html;base64,PGgxPmhpPC9oMT4=",
+	})
+	resp, err := http.Post(ts.URL+"/api/submit", "application/json", bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("status %d", resp.StatusCode)
+	}
+	if got := getState(t, ts); len(got["submissions"].(map[string]any)) != 0 {
+		t.Fatalf("invalid upload stored")
+	}
+}
+
+func TestRequestBodyLimit(t *testing.T) {
+	_, ts, _ := newTestServer(t)
+	postJSON(t, ts, "/api/start", map[string]any{"started": true})
+	large := bytes.Repeat([]byte(" "), maxJSONBody+1024)
+	resp, err := http.Post(ts.URL+"/api/submit", "application/json", bytes.NewReader(large))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest && resp.StatusCode != http.StatusRequestEntityTooLarge {
+		t.Fatalf("large body status %d", resp.StatusCode)
+	}
+}
+
+func TestWebSocketInitialPushAndReconnect(t *testing.T) {
+	_, ts, _ := newTestServer(t)
+	wsURL := "ws" + strings.TrimPrefix(ts.URL, "http") + "/ws"
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	c, _, err := websocket.Dial(ctx, wsURL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg := readWS(t, ctx, c)
+	if msg["type"] != "state" {
+		t.Fatalf("first message: %v", msg)
+	}
+	st := msg["state"].(map[string]any)
+	if st["version"].(float64) != 0 {
+		t.Fatalf("initial version: %v", st["version"])
+	}
+	// A state change is pushed immediately.
+	pickRes := postJSON(t, ts, "/api/pick", map[string]any{"group": "7", "dev": "pad-7"})
+	if pickRes["ok"] != true {
+		t.Fatalf("pick response: %v", pickRes)
+	}
+	pushed := readWS(t, ctx, c)
+	ps := pushed["state"].(map[string]any)
+	picked, _ := ps["picked"].(map[string]any)
+	if picked == nil {
+		t.Fatalf("pushed state has no picked: %v", ps)
+	}
+	if _, ok := picked["7"]; !ok {
+		t.Fatalf("pick not pushed: %v", ps)
+	}
+	c.Close(websocket.StatusNormalClosure, "bye")
+
+	// Reconnect: the first message contains the complete current state.
+	c2, _, err := websocket.Dial(ctx, wsURL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c2.Close(websocket.StatusNormalClosure, "bye")
+	again := readWS(t, ctx, c2)
+	ast := again["state"].(map[string]any)
+	if _, ok := ast["picked"].(map[string]any)["7"]; !ok {
+		t.Fatalf("reconnect did not get full state: %v", ast)
+	}
+	if ast["version"].(float64) < 1 {
+		t.Fatalf("reconnect version: %v", ast["version"])
+	}
+}
+
+func readWS(t *testing.T, ctx context.Context, c *websocket.Conn) map[string]any {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	typ, data, err := c.Read(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if typ != websocket.MessageText {
+		t.Fatalf("message type %v", typ)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(data, &m); err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func TestFinishExportZipAndClear(t *testing.T) {
+	_, ts, base := newTestServer(t)
+	postJSON(t, ts, "/api/start", map[string]any{"started": true})
+	postJSON(t, ts, "/api/pause", map[string]any{"paused": false})
+	postJSON(t, ts, "/api/view", map[string]any{"view": "task1"})
+	postJSON(t, ts, "/api/submit", map[string]any{
+		"group": "4", "task": "task1", "answer": map[string]any{"yes": []any{"太阳"}},
+		"shot": imageDataURL(800), "time": "09:30",
+	})
+	exportRoot := filepath.Join(base, "exports")
+	res := postJSON(t, ts, "/api/finish", map[string]any{
+		"school": "某某小学", "className": "四（2）班", "teacher": "施老师", "dir": exportRoot,
+	})
+	if res["ok"] != true {
+		t.Fatalf("finish: %v", res)
+	}
+	target, _ := res["dir"].(string)
+	if target == "" {
+		t.Fatalf("no target: %v", res)
+	}
+	if _, err := os.Stat(filepath.Join(target, "提交记录.txt")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(target, "提交记录.json")); err != nil {
+		t.Fatal(err)
+	}
+	photos, err := os.ReadDir(filepath.Join(target, "photos"))
+	if err != nil || len(photos) != 1 {
+		t.Fatalf("export photos: %v %v", photos, err)
+	}
+	txt, _ := os.ReadFile(filepath.Join(target, "提交记录.txt"))
+	if !strings.Contains(string(txt), "施老师") || !strings.Contains(string(txt), "第 4 组") {
+		t.Fatalf("txt content: %s", txt)
+	}
+	js, _ := os.ReadFile(filepath.Join(target, "提交记录.json"))
+	if !strings.Contains(string(js), "各轮提交") {
+		t.Fatalf("json content: %s", js)
+	}
+
+	st := getState(t, ts)
+	if st["finished"] != true || len(st["submissions"].(map[string]any)) != 0 {
+		t.Fatalf("state after finish: %v", st)
+	}
+	if st["classId"].(float64) != 2 {
+		t.Fatalf("classId: %v", st["classId"])
+	}
+	// The working photo area is cleared, and the ZIP download still works.
+	left, _ := os.ReadDir(filepath.Join(base, "photos"))
+	if len(left) != 0 {
+		t.Fatalf("photos residue: %v", left)
+	}
+	resp, err := http.Get(ts.URL + "/api/export.zip")
+	if err != nil {
+		t.Fatal(err)
+	}
+	zraw, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 200 || resp.Header.Get("Content-Type") != "application/zip" {
+		t.Fatalf("zip: %d %s", resp.StatusCode, resp.Header.Get("Content-Type"))
+	}
+	zr, err := zip.NewReader(bytes.NewReader(zraw), int64(len(zraw)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var hasTxt, hasPhoto bool
+	for _, f := range zr.File {
+		if strings.HasSuffix(f.Name, "提交记录.txt") {
+			hasTxt = true
+		}
+		if strings.Contains(f.Name, "/photos/") && strings.HasSuffix(f.Name, ".jpg") {
+			hasPhoto = true
+		}
+	}
+	if !hasTxt || !hasPhoto {
+		t.Fatalf("zip entries missing: %+v", zr.File)
+	}
+}
+
+func TestFindRunningAndPortFallback(t *testing.T) {
+	_, ts, _ := newTestServer(t)
+	u, _ := url.Parse(ts.URL)
+	port := 0
+	fmt.Sscanf(u.Port(), "%d", &port)
+	kind, p := FindRunning(port, port)
+	if kind != "self" || p != port {
+		t.Fatalf("FindRunning: %q %d", kind, p)
+	}
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"submissions":{},"studentUrl":"http://x","site":"other"}`))
+	}))
+	defer other.Close()
+	u2, _ := url.Parse(other.URL)
+	p2 := 0
+	fmt.Sscanf(u2.Port(), "%d", &p2)
+	if kind, _ := FindRunning(p2, p2); kind != "other" {
+		t.Fatalf("other instance: %q", kind)
+	}
+
+	// Occupy a free port and make sure ListenHTTP moves to the next one.
+	occupied, err := net.Listen("tcp", "0.0.0.0:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer occupied.Close()
+	blocked := occupied.Addr().(*net.TCPAddr).Port
+	ln, got, err := ListenHTTP(blocked, blocked+1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	if got != blocked+1 {
+		t.Fatalf("port fallback: got %d, blocked %d", got, blocked)
+	}
+}
+
+func TestHTTPSOnlyCastingSurface(t *testing.T) {
+	s, ts, base := newTestServer(t)
+	_ = ts
+	cert, key, err := EnsureCert(base, []string{"127.0.0.1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tls.LoadX509KeyPair(cert, key); err != nil {
+		t.Fatal(err)
+	}
+	port, srv, err := StartHTTPS(s.HTTPSHandler(), 0, 0, cert, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	resp, err := client.Get(fmt.Sprintf("https://127.0.0.1:%d/cast", port))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 200 || !strings.Contains(string(body), "课堂投屏手机") {
+		t.Fatalf("https cast: %d", resp.StatusCode)
+	}
+	resp, err = client.Get(fmt.Sprintf("https://127.0.0.1:%d/api/castInfo", port))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 200 {
+		t.Fatalf("https castInfo: %d", resp.StatusCode)
+	}
+	resp, err = client.Get(fmt.Sprintf("https://127.0.0.1:%d/api/state", port))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("https should restrict /api/state: %d", resp.StatusCode)
+	}
+	// The browser cast page uploads photos through /api/cast over HTTPS.
+	upBody, _ := json.Marshal(map[string]any{"name": "p.jpg", "data": imageDataURL(400)})
+	resp, err = client.Post(fmt.Sprintf("https://127.0.0.1:%d/api/cast", port), "application/json", bytes.NewReader(upBody))
+	if err != nil {
+		t.Fatal(err)
+	}
+	up, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 200 || !strings.Contains(string(up), `"ok":true`) {
+		t.Fatalf("https /api/cast: %d %s", resp.StatusCode, up)
+	}
+}
+
+func TestE2ETeacherFifteenStudentsAndCast(t *testing.T) {
+	_, ts, _ := newTestServer(t)
+	postJSON(t, ts, "/api/start", map[string]any{"started": true})
+	postJSON(t, ts, "/api/pause", map[string]any{"paused": false})
+	postJSON(t, ts, "/api/view", map[string]any{"view": "task1"})
+
+	// 1 teacher + 15 student tablets.
+	for g := 1; g <= 15; g++ {
+		group := fmt.Sprint(g)
+		if got := postJSON(t, ts, "/api/pick", map[string]any{"group": group, "dev": "pad-" + group}); got["ok"] != true {
+			t.Fatalf("student %d pick: %v", g, got)
+		}
+		if got := postJSON(t, ts, "/api/submit", map[string]any{
+			"group": group, "task": "task1",
+			"answer": map[string]any{"yes": []any{fmt.Sprintf("答案%d", g)}},
+			"layout": []any{map[string]any{"g": g}}, "shot": imageDataURL(400 + g), "time": "11:00",
+		}); got["ok"] != true {
+			t.Fatalf("student %d submit: %v", g, got)
+		}
+	}
+	st := getState(t, ts)
+	subs := st["submissions"].(map[string]any)
+	if len(subs) != 15 {
+		t.Fatalf("teacher sees %d submissions", len(subs))
+	}
+	picked := st["picked"].(map[string]any)
+	if len(picked) != 15 {
+		t.Fatalf("teacher sees %d picked groups", len(picked))
+	}
+
+	// Phone handshake: the Android app expects on/askSeq/online/seq.
+	handshake := getJSON(t, ts, "/api/castAsk?after=0")
+	for _, k := range []string{"on", "askSeq", "online", "seq"} {
+		if _, ok := handshake[k]; !ok {
+			t.Fatalf("handshake missing %s: %v", k, handshake)
+		}
+	}
+	postJSON(t, ts, "/api/castAsk", map[string]any{"action": "start"})
+	started := getJSON(t, ts, "/api/castAsk?after=0")
+	if started["on"].(float64) != 1 || started["action"] != "start" {
+		t.Fatalf("cast start: %v", started)
+	}
+
+	frame := make([]byte, 1024)
+	frame[0], frame[1], frame[2] = 0xFF, 0xD8, 0xFF
+	resp, err := http.Post(ts.URL+"/api/castFrame", "image/jpeg", bytes.NewReader(frame))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 200 {
+		t.Fatalf("castFrame: %d", resp.StatusCode)
+	}
+	info := getJSON(t, ts, "/api/castInfo")
+	if info["online"] != true || info["seq"].(float64) < 1 {
+		t.Fatalf("castInfo: %v", info)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, ts.URL+"/cast/stream", nil)
+	stream, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stream.Body.Close()
+	buf := make([]byte, 256)
+	n, _ := io.ReadAtLeast(stream.Body, buf, 100)
+	if !strings.Contains(string(buf[:n]), "--frame") || !strings.Contains(string(buf[:n]), "image/jpeg") {
+		t.Fatalf("stream head: %q", string(buf[:n]))
+	}
+
+	// Browser fallback upload + teacher's latest photo endpoint.
+	up := postJSON(t, ts, "/api/cast", map[string]any{"name": "p.jpg", "data": imageDataURL(333)})
+	if up["ok"] != true {
+		t.Fatalf("cast upload: %v", up)
+	}
+	lr, err := http.Get(ts.URL + "/cast/latest?t=1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lb, _ := io.ReadAll(lr.Body)
+	lr.Body.Close()
+	if lr.StatusCode != 200 || len(lb) != 333 {
+		t.Fatalf("cast latest: %d len=%d", lr.StatusCode, len(lb))
+	}
+}
+
+func TestAPKHeaders(t *testing.T) {
+	_, ts, _ := newTestServer(t)
+	resp, err := http.Get(ts.URL + "/cast.apk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		t.Fatalf("status %d", resp.StatusCode)
+	}
+	if !strings.Contains(resp.Header.Get("Content-Disposition"), "attachment") {
+		t.Fatalf("disposition %q", resp.Header.Get("Content-Disposition"))
+	}
+	b, _ := io.ReadAll(resp.Body)
+	if len(b) < 1000 || !bytes.HasPrefix(b, []byte("PK")) {
+		t.Fatalf("not an apk: len=%d", len(b))
+	}
+}

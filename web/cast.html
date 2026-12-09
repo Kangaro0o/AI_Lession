@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>课堂投屏手机</title>
+<link rel="icon" href="data:,">
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  body{margin:0;padding:16px 14px 40px;font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;
+       background:#0E1726;color:#E8EEF8;min-height:100vh;}
+  h1{margin:0 0 6px;font-size:24px;color:#7FB2FF;}
+  .sub{margin:0 0 16px;font-size:15px;line-height:1.7;color:#93A4BF;}
+  #liveBox{position:relative;width:100%;border-radius:14px;overflow:hidden;background:#000;
+           margin-bottom:14px;display:none;}
+  #liveBox.show{display:block;}
+  #video{width:100%;display:block;background:#000;}
+  .badge{position:absolute;left:10px;top:10px;font-size:13px;font-weight:700;padding:5px 12px;
+         border-radius:999px;}
+  .badge.on{background:rgba(34,197,94,.92);color:#062B14;}
+  .badge.off{background:rgba(220,38,38,.9);color:#fff;}
+  .btns{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px;}
+  .big{flex:1 1 44%;min-width:140px;padding:20px 10px;border:none;border-radius:16px;font-size:19px;
+       font-weight:700;color:#fff;background:#2F6FED;cursor:pointer;}
+  .big.alt{background:#1E3A63;color:#9CC0FF;}
+  .big:active{transform:scale(.97);}
+  .big[disabled]{opacity:.45;}
+  .mini{flex:1 1 44%;padding:14px 8px;border:none;border-radius:12px;font-size:16px;font-weight:600;
+        background:#1E2A40;color:#9CC0FF;cursor:pointer;}
+  .mini:active{transform:scale(.97);}
+  #status{min-height:26px;font-size:16px;color:#8AE0A8;margin:6px 0 14px;}
+  #status.bad{color:#FF9CA8;}
+  .warn{background:#3A2A10;border:1px solid #7A5A1A;color:#FFD79A;border-radius:12px;
+        padding:12px 14px;font-size:15px;line-height:1.75;margin:0 0 14px;}
+  #photoBox{display:none;}
+  #shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-top:12px;}
+  #shots img{width:100%;border-radius:10px;display:block;border:1px solid #24334F;}
+  input[type=file]{display:none;}
+  .hint{margin-top:22px;font-size:14px;line-height:1.8;color:#68809F;border-top:1px solid #1E2A40;
+        padding-top:14px;}
+</style>
+</head>
+<body>
+
+<h1>课堂投屏手机</h1>
+<p class="sub" id="sub">手机的摄像头画面会实时出现在教室大屏上，整屏铺满。</p>
+
+<div id="liveBox">
+  <video id="video" playsinline muted autoplay></video>
+  <div class="badge off" id="badge">未开始</div>
+</div>
+
+<div class="btns" id="liveBtns">
+  <button class="big" id="btnStart">▶ 开始投屏</button>
+  <button class="big alt" id="btnStop" disabled>■ 停止</button>
+</div>
+<div class="btns" id="moreBtns" style="display:none">
+  <button class="mini" id="btnRot">↻ 方向（竖着）</button>
+  <button class="mini" id="btnFlip">⇄ 切摄像头</button>
+</div>
+
+<div id="status">还没有开始</div>
+
+<!-- 用 http 打开时浏览器不给摄像头，这里退回“拍一张传一张” -->
+<div id="photoBox">
+  <p class="warn" id="warnHttp"></p>
+  <div class="btns">
+    <button class="big" id="btnCam">📷 拍照</button>
+    <button class="big alt" id="btnPick">🖼 选图片</button>
+  </div>
+  <input type="file" id="fileCam" accept="image/*" capture="environment">
+  <input type="file" id="filePick" accept="image/*" multiple>
+  <div id="shots"></div>
+</div>
+
+<div class="hint">
+  · 手机要和教室一体机连<b>同一个 Wi-Fi</b>（或连老师开的热点）<br>
+  · 这个页面开着就自动连上教室电脑：<b>老师在大屏一点「实时投屏」，手机上就会自动开始送画面</b><br>  · 也可以手动点「开始投屏」；画面会整屏铺满教室大屏<br>
+  · 手机横过来拍会看得更全，按「方向」可以转画面<br>
+  · 投错了或不想投了，按「停止」就行；手机切到后台或锁屏，投屏会自动停
+</div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var video = $('video');
+  var cv = document.createElement('canvas');     // 抓帧用，不用显示出来
+  var status = $('status'), badge = $('badge');
+  var stream = null, timer = null, sending = false;
+  var dir = 0, facing = 'environment';
+  var sent = 0, bytes = 0, fail = 0, t0 = 0;
+  var MIN_GAP = 40;                 // 最快约 25 帧/秒，别把手机 CPU 跑满
+  var WIDTH = 960, QUALITY = 0.6;   // 画面长边 / 压缩质量（按网速自动调）
+  var lastAt = 0, costSum = 0, costN = 0;
+
+  function say(t, bad) { status.textContent = t; status.className = bad ? 'bad' : ''; }
+  function setBadge(t, on) { badge.textContent = t; badge.className = 'badge ' + (on ? 'on' : 'off'); }
+
+  var CAN = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+
+  /* ---------- 用 http 打开时，浏览器不给摄像头：退回“拍一张传一张” ---------- */
+  if (!CAN) {
+    $('liveBtns').style.display = 'none';
+    $('photoBox').style.display = '';
+    $('sub').textContent = '这个地址下浏览器不给用摄像头（http 打开时都会这样），可以用下面的办法拍照上传。';
+    $('warnHttp').innerHTML = '想<b>实况投屏</b>的话，两种办法：<br>' +
+      '① 装「课堂投屏手机」App（推荐）：<a href="/cast.apk" style="color:#9CC0FF;font-weight:700">点这里下载（安卓）</a>，装好后点开就能投<br>' +
+      '② 手机浏览器改打开 <b id="httpsUrl">…</b>，提示证书不受信任时点「高级 → 继续前往」，再点「开始投屏」';
+    fetch('/api/castInfo', { cache: 'no-store' }).then(function (r) { return r.json(); })
+      .then(function (st) {
+        $('httpsUrl').textContent = st.https ? (st.https + '/cast') : '（老师电脑上的 https 没起来，请用上面第①种办法）';
+      }).catch(function () { $('httpsUrl').textContent = '（连不上教室电脑）'; });
+  }
+
+  /* ---------- 实况投屏：摄像头每帧送一张 JPEG 给教室电脑 ---------- */
+  function mediaOpts() {
+    return { video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 } },
+             audio: false };
+  }
+
+  function start() {
+    say('正在打开摄像头…');
+    navigator.mediaDevices.getUserMedia(mediaOpts()).then(function (s) {
+      stream = s;
+      video.srcObject = s;
+      return video.play();
+    }).then(function () {
+      $('liveBox').classList.add('show');
+      $('moreBtns').style.display = '';
+      $('btnStart').disabled = true;
+      $('btnStop').disabled = false;
+      sent = 0; bytes = 0; fail = 0; t0 = Date.now();
+      setBadge('正在投屏', true);
+      say('正在投屏…画面已经送到教室大屏');
+      clearInterval(timer); timer = null;
+      lastAt = 0; costSum = 0; costN = 0;
+      tick();                                   // 上一帧发完立刻抓下一帧，不白等
+    }).catch(function (e) {
+      var n = (e && e.name) || '';
+      say(n === 'NotAllowedError' ? '摄像头权限被拒绝了：请在浏览器地址栏里允许“相机”，再点开始投屏'
+        : n === 'NotFoundError' ? '没找到摄像头'
+        : ('相机启动失败：' + ((e && e.message) || n)), true);
+      setBadge('未开始', false);
+    });
+  }
+
+  function stop(msg) {
+    clearInterval(timer); timer = null;
+    if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
+    video.srcObject = null;
+    $('liveBox').classList.remove('show');
+    $('moreBtns').style.display = 'none';
+    $('btnStart').disabled = false;
+    $('btnStop').disabled = true;
+    setBadge('未开始', false);
+    say(msg || '已停止投屏');
+  }
+
+  function tick() {                     // 抓帧节奏：上一帧发完就抓下一帧，延时更低
+    if (!stream) return;
+    var wait = Math.max(0, MIN_GAP - (Date.now() - lastAt));
+    setTimeout(grab, wait);
+  }
+
+  function adapt(ms) {                  // 网速慢就自动降一点，保证流畅
+    costSum += ms; costN++;
+    if (costN < 12) return;
+    var avg = costSum / costN; costSum = 0; costN = 0;
+    if (avg > 150 && WIDTH > 640) { WIDTH -= 160; QUALITY = Math.max(0.45, QUALITY - 0.05); }
+    else if (avg < 70 && WIDTH < 960) { WIDTH += 160; QUALITY = Math.min(0.7, QUALITY + 0.05); }
+  }
+
+  function grab() {
+    if (!stream || sending || !video.videoWidth) return;
+    var tF = Date.now();
+    lastAt = tF;
+    var vw = video.videoWidth, vh = video.videoHeight;
+    var s = Math.min(1, WIDTH / Math.max(vw, vh));
+    var w = Math.round(vw * s), h = Math.round(vh * s);
+    if (dir % 2) { cv.width = h; cv.height = w; } else { cv.width = w; cv.height = h; }
+    var ctx = cv.getContext('2d');
+    ctx.save();
+    ctx.translate(cv.width / 2, cv.height / 2);
+    ctx.rotate(dir * Math.PI / 2);
+    ctx.drawImage(video, -w / 2, -h / 2, w, h);
+    ctx.restore();
+    sending = true;
+    cv.toBlob(function (b) {
+      if (!b) { sending = false; tick(); return; }
+      bytes += b.size;
+      fetch('/api/castFrame', { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: b })
+        .then(function (r) { return r.json(); })
+        .then(function (res) {
+          sending = false;
+          if (res && res.ok) {
+            sent++; fail = 0;
+            adapt(Date.now() - tF);
+            var el = Date.now() - t0;
+            if (el > 800) {
+              say('正在投屏 · ' + (sent / (el / 1000)).toFixed(0) + ' 帧/秒 · '
+                  + (bytes / 1024 / (el / 1000)).toFixed(0) + ' KB/s');
+            }
+          } else { fail++; }
+          checkFail();
+          tick();
+        })
+        .catch(function () { sending = false; fail++; checkFail(); tick(); });
+    }, 'image/jpeg', QUALITY);
+  }
+
+  function checkFail() {
+    if (fail >= 3) { setBadge('连接断开', false); say('连不上教室电脑，看看手机是不是连的同一个 Wi-Fi', true); }
+  }
+
+  /* ---------- 挂着待命：老师在大屏一点「实时投屏」，这里自动开始 ---------- */
+  var askN = 0, askTimer = null;
+
+  function setOnline(on) {
+    if (stream) return;                       // 投屏中就不动状态文字
+    setBadge(on ? '已连上教室电脑' : '没连上教室电脑', false);
+    say(on ? '已连上教室电脑 —— 老师在大屏点「📱 实时投屏」，这里会自动开始'
+           : '还没连上教室电脑，检查手机和一体机是不是同一个 Wi-Fi', !on);
+  }
+
+  function askLoop() {
+    if (!CAN) return;
+    fetch('/api/castAsk?after=' + askN, { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (res) {
+        if (!res) return;
+        if (typeof res.n === 'number') askN = res.n;
+        if (res.action === 'start' && !stream) {
+          say('老师开始投屏了，正在打开摄像头…');
+          start();
+        } else if (res.action === 'stop' && stream) {
+          stop('老师已经停止投屏');
+        }
+        setOnline(true);
+      })
+      .catch(function () { setOnline(false); })
+      .then(function () { askTimer = setTimeout(askLoop, 500); });
+  }
+
+  $('btnStart').addEventListener('click', start);
+  $('btnStop').addEventListener('click', function () { stop('已停止投屏'); });
+  $('btnRot').addEventListener('click', function () {
+    dir = (dir + 1) % 4;
+    $('btnRot').textContent = '↻ 方向（' + ['竖着', '横过来', '倒过来', '再转一次'][dir] + '）';
+  });
+  $('btnFlip').addEventListener('click', function () {
+    facing = (facing === 'environment') ? 'user' : 'environment';
+    if (stream) {
+      stream.getTracks().forEach(function (t) { t.stop(); });
+      stream = null; video.srcObject = null;
+      navigator.mediaDevices.getUserMedia(mediaOpts()).then(function (s) {
+        stream = s; video.srcObject = s; return video.play();
+      }).then(function () {
+        // 切换摄像头期间原来的抓帧循环可能已经退出；重新启动它，
+        // 否则画面会停在切摄像头之前（原实现的一个时序缺陷）。
+        lastAt = 0;
+        tick();
+      }).catch(function () { say('这个摄像头打不开', true); });
+    }
+  });
+  // 手机切到后台/锁屏就停下，省电也不占着摄像头
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden && stream) stop('手机切到后台了，投屏已停');
+  });
+
+  /* ---------- 另一个办法：拍一张传一张（http 打开时也能用） ---------- */
+  var fileCam = $('fileCam'), filePick = $('filePick'), shots = $('shots'), busy = false;
+
+  $('btnCam').addEventListener('click', function () { fileCam.click(); });
+  $('btnPick').addEventListener('click', function () { filePick.click(); });
+
+  /* 压一下再传：最长边 1600，画质 0.85 */
+  function shrink(file) {
+    return new Promise(function (resolve, reject) {
+      var img = new Image();
+      var url = URL.createObjectURL(file);
+      img.onload = function () {
+        var w = img.width, h = img.height, max = 1600;
+        if (w > max || h > max) {
+          var s = Math.min(max / w, max / h);
+          w = Math.round(w * s); h = Math.round(h * s);
+        }
+        var c2 = document.createElement('canvas');
+        c2.width = w; c2.height = h;
+        c2.getContext('2d').drawImage(img, 0, 0, w, h);
+        URL.revokeObjectURL(url);
+        resolve(c2.toDataURL('image/jpeg', 0.85));
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('读不出这张图')); };
+      img.src = url;
+    });
+  }
+
+  function upload(file, idx, total) {
+    say('正在上传第 ' + idx + '/' + total + ' 张…');
+    return shrink(file).then(function (dataUrl) {
+      return fetch('/api/cast', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: file.name || 'photo', data: dataUrl })
+      }).then(function (r) { return r.json(); });
+    }).then(function (res) {
+      if (!res || !res.ok) throw new Error('上传失败');
+      var im = document.createElement('img');
+      im.src = '/cast/latest?t=' + res.version;
+      shots.insertBefore(im, shots.firstChild);
+      while (shots.children.length > 12) shots.removeChild(shots.lastChild);
+    });
+  }
+
+  function handle(files) {
+    if (!files || !files.length) return;
+    if (busy) { say('上一批还在传，稍等一下', true); return; }
+    busy = true;
+    var list = Array.prototype.slice.call(files);
+    var i = 0;
+    (function next() {
+      if (i >= list.length) {
+        busy = false;
+        say('✅ 已经投到大屏上啦（共 ' + list.length + ' 张）');
+        return;
+      }
+      upload(list[i], i + 1, list.length).then(function () { i++; next(); })
+        .catch(function (e) { busy = false; say('出错了：' + e.message, true); });
+    })();
+  }
+
+  askLoop();          // 一打开就先连上教室电脑，等老师点投屏（http 下没有摄像头，跳过）
+
+  fileCam.addEventListener('change', function () { handle(this.files); this.value = ''; });
+  filePick.addEventListener('change', function () { handle(this.files); this.value = ''; });
+})();
+</script>
+</body>
+</html>

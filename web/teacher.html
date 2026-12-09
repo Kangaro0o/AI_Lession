@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>光源 · 互动课堂（教师大屏）</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<style>
+.dlg-layer{position:fixed;inset:0;z-index:180;display:none;align-items:center;justify-content:center;background:rgba(6,10,16,.72);}
+.dlg-layer.show{display:flex;}
+.dlg-box{width:min(720px,92vw);max-height:88vh;overflow:auto;background:#0E1626;border:1px solid #2A3A57;border-radius:16px;padding:20px 22px;box-shadow:0 24px 70px rgba(0,0,0,.6);}
+.dlg-head{display:flex;align-items:center;margin-bottom:14px;}
+.dlg-head span{font-size:22px;font-weight:800;color:#9CC0FF;}
+.dlg-x{margin-left:auto;font-size:20px;background:transparent;border:none;color:#8FA8C8;cursor:pointer;}
+.dlg-layer label{display:block;font-size:17px;color:#B9C9E0;margin:12px 0 6px;}
+.dlg-layer input[type=text],.dlg-layer textarea{width:100%;font:17px/1.5 inherit;color:#E8F0FB;background:#111C2E;border:1px solid #2A3A57;border-radius:10px;padding:10px 12px;}
+.dlg-layer textarea{min-height:190px;font:19px/1.7 inherit;}
+.dlg-layer textarea[readonly]{color:#C7D6EA;background:#0C1421;}
+.dlg-foot{display:flex;gap:12px;margin-top:16px;}
+.dlg-foot button{font:17px/1 inherit;font-weight:700;padding:11px 22px;border-radius:11px;cursor:pointer;background:#22304d;color:#CFE2F5;border:1px solid #2A3A57;}
+.dlg-foot button.primary{background:#2F6FED;color:#fff;border-color:#2F6FED;}
+.dlg-tip{margin-top:10px;font-size:15px;color:#7EE0B8;min-height:20px;}
+.dlg-tip.bad{color:#FCA5A5;}
+.t-sec{display:none;}
+.t-sec.on{display:block;}
+/* 截图对比层 */
+.shot-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;padding:4px;}
+.shot-cell{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:10px;}
+.shot-cell b{display:block;font-size:17px;color:#9CC0FF;margin-bottom:8px;}
+.shot-cell img{width:100%;border-radius:8px;display:block;}
+.home-hero{width:min(1100px,84vw);height:54vh;object-fit:contain;
+  filter:drop-shadow(0 20px 46px rgba(0,0,0,.55));animation:heroGlow 6s ease-in-out infinite;}
+@keyframes heroGlow{0%,100%{filter:drop-shadow(0 20px 46px rgba(0,0,0,.55)) brightness(1)}
+  50%{filter:drop-shadow(0 22px 54px rgba(120,170,240,.28)) brightness(1.06)}}
+.saves-bar{display:none;position:absolute;left:14px;right:14px;bottom:10px;z-index:4;
+  align-items:center;gap:10px;flex-wrap:wrap;padding:8px 12px;border-radius:12px;
+  background:rgba(10,20,34,.92);border:1px solid rgba(110,160,230,.35);}
+.saves-bar.show{display:flex;}
+.saves-cap{font-size:15px;color:#9CC0FF;font-weight:700;}
+.saves-chip{font:600 15px/1 inherit;padding:8px 14px;border-radius:10px;cursor:pointer;
+  background:#1B2B45;color:#CFE2F5;border:1px solid #2E4467;}
+.saves-chip:hover{background:#27405f;}
+.shot-view{display:none;position:fixed;inset:0;z-index:190;background:rgba(4,8,14,.95);
+  align-items:center;justify-content:center;}
+.shot-view.show{display:flex;}
+.shot-view img{max-width:96vw;max-height:90vh;object-fit:contain;border-radius:10px;background:#fff;}
+.shot-view button{position:fixed;right:26px;top:22px;font:700 18px/1 inherit;padding:12px 20px;
+  border-radius:12px;cursor:pointer;background:#B91C1C;color:#fff;border:none;}
+.cast-guide.hide{display:none;}
+.ans-banner span{font-size:22px;font-weight:800;color:#fff;}
+.cast-layer{top:104px;bottom:76px;}
+
+</style>
+</head>
+<body class="teacher hide-ans home">
+
+<!-- ① 首页 -->
+<div class="home-page" id="homePage">
+  <div class="home-top">
+    <div class="home-book">苏教版 · 四年级上册</div>
+    <button class="qr-icon" id="homeQrBtn" title="点一下放大二维码">
+      <img src="/qr.svg" alt="扫码进入"><span>扫码进入</span>
+    </button>
+  </div>
+  <div class="home-mid">
+    <img class="home-hero" src="assets/hero.png" alt="黑暗中一盏正在发光的灯">
+    <button class="home-start" id="startLessonBtn">开始上课</button>
+  </div>
+</div>
+
+<!-- 二维码放大 -->
+<div class="qr-layer" id="qrLayer">
+  <div class="qr-big-box">
+    <img id="qrBig" src="/qr.svg" alt="扫码进入">
+    <div class="qr-big-tip">手机扫码进入课堂</div>
+  </div>
+</div>
+
+<div class="t-head">
+  <div class="t-head-top">
+    <div class="t-title">光源</div>
+    <div class="t-live" id="live">正在连接…</div>
+    <b id="studentUrl" style="display:none"></b>
+    <button class="qr-icon" id="headQrBtn" title="点一下放大二维码">
+      <img src="/qr.svg" alt="扫码进入">
+    </button>
+    <div class="t-ctrl">
+      <button id="finishBtn" class="danger">下课</button>
+    </div>
+  </div>
+  <div class="t-tabs">
+    <button class="t-tab t-home" id="homeBtn">首页</button>
+    <button class="t-tab" id="introBtn">寻光</button>
+    <button class="t-tab" data-view="task1">辨光</button>
+    <button class="t-tab" data-view="task3">造光</button>
+    <button class="t-tab" data-view="task4">溯光</button>
+    <button class="t-tab t-cast" id="castBtn">投屏</button>
+    <button class="t-tab" id="acceptBtn">暂停任务</button>
+  </div>
+</div>
+
+<div class="t-body">
+  <div class="t-empty" id="tEmpty">
+    <div class="t-empty-box">
+      <div class="t-empty-t">请点击上面的按钮</div>
+      <div class="t-empty-s">寻光 观察地球　／　辨光 分辨光源　／　造光 自制光源　／　溯光 节约用电</div>
+    </div>
+  </div>
+
+  <section class="t-sec" id="secIntro">
+    <h2>观察地球模型，亮起来的小点是什么？</h2>
+    <div class="t1stage">
+      <iframe id="stageIntro" title="地球昼夜"></iframe>
+      <div class="t1loading" id="loadIntro"><div class="spin"></div><div>地球加载中…</div></div>
+    </div>
+  </section>
+
+  <section class="t-sec" id="sec1">
+    <h2>怎么让字亮起来？<span class="badge" id="cnt1">已提交 0 组</span></h2>
+    <div class="t1stage">
+      <iframe id="stage1" data-task="task1" title="辨光"></iframe>
+      <div class="t1loading" id="load1"><div class="spin"></div><div>任务一加载中…</div></div>
+      <div class="ans-banner" id="ansBanner1"><span id="ansTxt1"></span><button class="ans-back" data-back="1">← 返回</button></div>
+    </div>
+  </section>
+
+  <section class="t-sec" id="sec3">
+    <h2>给钢丝通电，会看到什么？</h2>
+    <div class="t1stage">
+      <iframe id="stage3" data-task="task3" title="造光"></iframe>
+      <div class="t1loading" id="load3"><div class="spin"></div><div>任务三加载中…</div></div>
+      <div class="ans-banner" id="ansBanner3"><span id="ansTxt3"></span><button class="ans-back" data-back="3">← 返回</button></div>
+    </div>
+  </section>
+
+  <section class="t-sec" id="sec4">
+    <h2>关掉黑夜以后呢？</h2>
+    <div class="t1stage">
+      <iframe id="stage4" data-task="task4" title="溯光"></iframe>
+      <div class="t1loading" id="load4"><div class="spin"></div><div>任务四加载中…</div></div>
+      <div class="ans-banner" id="ansBanner4"><span id="ansTxt4"></span><button class="ans-back" data-back="4">← 返回</button></div>
+    </div>
+  </section>
+</div>
+
+<!-- 手机投屏 -->
+<div class="cast-layer" id="castLayer">
+  <div class="cast-guide" id="castGuide">
+    <div class="cast-head">
+      <span class="cast-t">📱 手机投屏到这块大屏</span>
+      <span class="cast-hint" id="castHint">手机扫下面那个码，装上「课堂投屏手机」，点“开始投屏”就行</span>
+      <button class="cast-close" id="castClose">关闭 ✕（也能按 Esc）</button>
+    </div>
+    <div class="cast-body">
+      <div class="cast-side">
+        <img class="cast-qr" id="castQr" src="/qr.svg" alt="手机扫码">
+        <div class="cast-url" id="castQrCap">这个码：安卓扫码装「课堂投屏手机」，装好后在 App 里再扫一次就连上了</div>
+        <div class="cast-count" id="castCount">还没有投屏内容</div>
+      </div>
+      <div class="cast-steps">
+        1. 手机连<b>同一个 Wi-Fi</b>（或连老师开的热点）<br>
+        2. <b>安卓</b>手机：用相机/微信扫左边的码 → 下载安装「课堂投屏手机」<br>
+        　 装好后打开 App → 点<b>「扫码连接」</b>再扫一次这个码（或手输 <b id="castAddr">…</b>）<br>
+        　 <b>不想装 App</b>：手机浏览器打开 <b id="castHttps">…</b> → 提示证书时点「高级 → 继续前往」<br>
+        3. 手机点<b>「开始投屏」</b> → 这块大屏马上整屏变成手机画面<br>
+        <span class="cast-note">手机按「停止」或退出，大屏自动回到这一页；老师按 <b>Esc</b> 随时可以退出投屏</span>
+      </div>
+    </div>
+    <div class="cast-photos">
+      <div class="cast-photos-head">手机浏览器拍的照片（“拍一张传一张”，也显示在投屏页里）</div>
+      <div class="cast-grid" id="castGrid"></div>
+      <div class="cast-empty" id="castEmpty">手机浏览器打开上面的网址，可以拍照上传，照片会显示在这里（最近 3 张）</div>
+    </div>
+  </div>
+  <div class="cast-live" id="castLive">
+    <img id="castLiveImg" alt="手机实时画面">
+    <div class="cast-status off" id="castStatus"><span class="dot"></span><span class="txt" id="castStatusTxt">正在检测手机连接…</span></div>
+    <div class="cast-live-tip" id="castLiveTip">手机已连接</div>
+    <div class="cast-notconn" id="castNotConn">
+      <div class="big">手机还没连接</div>
+      <div class="sub" id="castNotConnSub">请打开手机上的「课堂投屏手机」App</div>
+    </div>
+    <div class="cast-tools" id="castTools">
+      <button id="castRotate">↻ 旋转 90°</button>
+      <button class="back" id="castBack">← 返回</button>
+    </div>
+  </div>
+</div>
+
+<!-- 底部 15 个小组 -->
+<div class="t-groupbar" id="groupBar"></div>
+<button class="kick-all" id="kickAllBtn" title="学生选错组号时，点这里让全部小组重新选">全部退回重选</button>
+
+<!-- 批注 -->
+<div class="annot-btn" id="annotBtn" title="批注（可以拖动）">✏️</div>
+<div class="annot-tools" id="annotTools">
+  <button data-annot="undo" title="撤回一笔">↩ 撤回</button>
+  <button data-annot="clear" title="全部清除">🧹 清除</button>
+  <button data-annot="erase" title="橡皮擦（点哪擦哪）">🧽 擦除</button>
+  <button data-annot="close" title="关闭批注">✕ 关闭</button>
+</div>
+<canvas class="annot-canvas" id="annotCanvas"></canvas>
+
+<!-- 组作答弹层 -->
+<div class="group-pop" id="groupPop">
+  <div class="group-pop-box">
+    <div class="group-pop-head">
+      <span id="groupPopTitle">第 3 组</span>
+      <button id="groupPopClose">关闭 ✕</button>
+    </div>
+    <div class="group-pop-body" id="groupPopBody"></div>
+  </div>
+</div>
+
+<!-- 下课 -->
+<div class="dlg-layer" id="finishDlg">
+  <div class="dlg-box">
+    <div class="dlg-head"><span>下课</span><button class="dlg-x" data-dlg-close="finishDlg">✕</button></div>
+    <label>学校</label><input id="finSchool" type="text" placeholder="例如：××小学">
+    <label>班级</label><input id="finClass" type="text" placeholder="例如：四（2）班">
+    <label>上课教师</label><input id="finTeacher" type="text" placeholder="例如：施老师">
+    <label>保存到（可修改）</label><input id="finDir" type="text">
+    <div class="dlg-foot">
+      <button id="finishSave" class="primary">保存并下课</button>
+      <button data-dlg-close="finishDlg">返回</button>
+    </div>
+    <div class="dlg-tip" id="finishTip"></div>
+  </div>
+</div>
+
+<div class="saves-bar" id="savesBar"></div>
+<div class="shot-view" id="shotView"><img id="shotViewImg" alt="保存的作业"><button id="shotViewClose">关闭 ✕</button></div>
+<div class="toast" id="toast"></div>
+
+<script src="assets/teacher.js"></script>
+</body>
+</html>

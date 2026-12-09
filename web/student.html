@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>光源 · 互动课堂（学生端）</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<style>
+/* ===== 本课（光源）学生端的补充样式。style.css 不许改，这里只做增补 ===== */
+.topbar{flex-wrap:nowrap;}
+.topbar .brand{white-space:nowrap;}
+/* 顶栏任务标签：只做展示（现在做的是第几题），由老师在大屏切换，学生点不动 */
+.topbar .tabs{display:flex;flex-wrap:nowrap;margin-left:0;min-width:0;overflow:hidden;}
+.topbar .tab{pointer-events:none;cursor:default;white-space:nowrap;}
+.topbar .tab-lock{pointer-events:none;}
+.topbar .group-pick{margin-left:auto;white-space:nowrap;}
+@media (max-width:900px){
+  .topbar{gap:8px;}
+  .topbar .tab-lock{display:none;}
+  .topbar .tab{font-size:15px;padding:8px 12px;}
+}
+@media (max-width:640px){
+  .topbar{padding:8px 10px;gap:6px;}
+  .topbar .brand{font-size:17px;}
+  .topbar .tab{font-size:13px;padding:6px 8px;border-radius:9px;}
+  .topbar .group-pick{font-size:14px;}
+  .topbar .group-pick select{font-size:15px;padding:6px 8px;}
+}
+
+/* 每个任务：上面一整块是内嵌的课件（iframe），下面一行是提交按钮 */
+.task .st-stage{
+  position:relative;
+  height:calc(100vh - 236px);
+  min-height:340px;
+  background:#070B12;
+  border:2px solid var(--line);
+  border-radius:16px;
+  overflow:hidden;
+}
+.st-stage iframe{display:block;width:100%;height:100%;border:0;background:#070B12;}
+/* 本题已提交 → 锁定：不能再画、不能再改 */
+.st-stage.locked iframe{pointer-events:none;filter:brightness(.86) saturate(.9);}
+/* 老师暂停 → 不能画 */
+.st-stage.paused iframe{pointer-events:none;}
+
+/* 老师点「暂停任务」时盖在课件上的半透明遮罩 */
+.st-pause{
+  position:absolute;left:0;right:0;top:0;bottom:0;z-index:5;
+  display:none;align-items:center;justify-content:center;padding:20px;
+  background:rgba(8,16,28,.62);
+}
+.st-pause.show{display:flex;}
+.st-pause-box{
+  font-size:26px;font-weight:800;color:#fff;text-align:center;line-height:1.6;
+  background:rgba(0,0,0,.3);border:2px solid rgba(255,255,255,.35);
+  border-radius:18px;padding:18px 30px;
+  box-shadow:0 10px 30px rgba(0,0,0,.35);
+}
+.st-pause-box small{display:block;font-size:16px;font-weight:500;color:#C7D5E8;margin-top:6px;}
+
+.task-actions{
+  display:flex;align-items:center;justify-content:flex-start;gap:14px;flex-wrap:wrap;
+  margin-top:12px;padding:0 2px;
+}
+.st-hint{font-size:15px;color:var(--sub);line-height:1.5;}
+/* 已上传状态：按钮变绿，保持禁用 */
+.btn.sent{background:#16A34A;box-shadow:none;}
+
+/* 网络断了不弹窗、不卡死，只在底部静静提示，连上就自动消失 */
+.net-bar{
+  position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:80;
+  display:none;font-size:15px;font-weight:600;color:#8A5A00;
+  background:#FFF4D6;border:1px solid #FFE1A8;border-radius:999px;padding:8px 18px;
+  box-shadow:0 4px 14px rgba(0,0,0,.08);
+}
+.net-bar.show{display:block;}
+
+/* ===== 自适应平板：整块界面（含顶部、左侧）必须在屏幕里 ===== */
+html,body{height:100%;overflow:hidden;}
+body{display:flex;flex-direction:column;}
+.topbar{flex:0 0 auto;}
+.wrap{
+  flex:1 1 auto;min-height:0;width:100%;max-width:none;
+  padding:10px 12px 8px;display:flex;flex-direction:column;overflow:hidden;
+}
+.task{display:none;flex:1 1 auto;min-height:0;}
+.task.active{display:flex;flex-direction:column;}
+.task .st-stage{flex:1 1 auto;height:auto;min-height:0;}
+.task-actions{flex:0 0 auto;margin-top:10px;}
+.btn.ghost{background:#1B2B45;color:#CFE2F5;border:1px solid #2E4467;box-shadow:none;}
+.btn.ghost:hover{background:#27405f;}
+@media (max-width:720px){
+  .task .st-stage{height:auto;min-height:0;}
+  .st-pause-box{font-size:21px;padding:14px 22px;}
+  .st-hint{display:none;}
+}
+#task4 .task-actions{display:none !important;}
+/* 造光：活动指导页，学生看要求动手做实验，不在平板上提交 */
+#task3 .task-actions{display:none !important;}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">光源</div>
+
+  <!-- 这排只表示“现在做的是第几题”，由老师在大屏上切换，学生点不动 -->
+  <div class="tabs" id="taskTabs">
+    <span class="tab-lock">🔒 任务由老师切换</span>
+    <button class="tab" data-tab="intro" type="button" tabindex="-1">寻光</button>
+    <button class="tab" data-tab="task1" type="button" tabindex="-1">辨光</button>
+    <button class="tab" data-tab="task3" type="button" tabindex="-1">造光</button>
+    <button class="tab" data-tab="task4" type="button" tabindex="-1">溯光</button>
+  </div>
+
+  <label class="group-pick">我是
+    <select id="groupSel"></select>
+  </label>
+</div>
+
+<div class="wrap">
+  <!-- 四个任务各一块：哪一块显示由老师在大屏上决定（脚本按 /api/state 的 view 切换），
+       所以这里默认都不加 active，等老师的指令 -->
+  <!-- 导入：老师点「开始上课」后，平板和大屏一起看这个地球（只观察，没有作答内容） -->
+  <section class="task" id="introSec">
+    <div class="st-stage" id="stageBoxIntro">
+      <iframe loading="lazy" id="stageIntro" src="about:blank" data-src="assets/earth.html" title="寻光"></iframe>
+    </div>
+    <div class="task-actions">
+      <span class="st-hint">用手指转动地球，找一找：夜里的亮点是哪里发出来的光？</span>
+    </div>
+  </section>
+
+  <section class="task" id="task1" data-task="task1">
+    <div class="st-stage" id="stageBox1">
+      <iframe loading="lazy" id="stage1" src="about:blank" data-src="assets/task1.html?mini=1" title="辨光"></iframe>
+      <div class="st-pause" id="pause1">
+        <div class="st-pause-box">老师已暂停，请听讲<small>暂停的时候不能作答，也不能提交</small></div>
+      </div>
+    </div>
+    <div class="task-actions">
+      <button class="btn" type="button" data-act="submit" data-task="task1">提交任务</button>
+      <span class="st-hint" id="hint1">三个场景里都有光，找出光是从哪里来的。</span>
+    </div>
+  </section>
+
+  <section class="task" id="task3" data-task="task3">
+    <div class="st-stage" id="stageBox3">
+      <iframe loading="lazy" id="stage3" src="about:blank" data-src="assets/task3.html?mini=1" title="造光"></iframe>
+      <div class="st-pause" id="pause3">
+        <div class="st-pause-box">老师已暂停，请听讲<small>暂停的时候不能作答，也不能提交</small></div>
+      </div>
+    </div>
+    <div class="task-actions">
+      <button class="btn ghost" type="button" data-act="save" data-task="task3">保存一次</button>
+      <button class="btn" type="button" data-act="submit" data-task="task3">提交任务</button>
+      <span class="st-hint" id="hint3">先点“通电”，再看钢丝的变化，把顺序记下来。</span>
+    </div>
+  </section>
+
+  <section class="task" id="task4" data-task="task4">
+    <div class="st-stage" id="stageBox4">
+      <iframe loading="lazy" id="stage4" src="about:blank" data-src="assets/task4.html?mini=1" title="溯光"></iframe>
+      <div class="st-pause" id="pause4">
+        <div class="st-pause-box">老师已暂停，请听讲<small>暂停的时候不能作答，也不能提交</small></div>
+      </div>
+    </div>
+    <div class="task-actions">
+      <button class="btn" type="button" data-act="submit" data-task="task4">提交任务</button>
+      <span class="st-hint" id="hint4">比一比温度和瓦数，想一想谁更省电。</span>
+    </div>
+  </section>
+</div>
+
+<!-- ① 刚进来：选择你们的组号   ② 选好了但老师还没发任务：请等老师发布任务
+     老师在大屏点了「任务一」之后，这层会自动消失 -->
+<div class="wait-mask show" id="waitMask">
+  <div class="wait-box">
+    <div class="wait-ico" id="waitIco">👋</div>
+    <div class="wait-t" id="waitTitle">选择你们的组号</div>
+    <div class="wait-s" id="waitSub">点一下你们组是几号</div>
+    <div class="pick-grid" id="pickGrid"></div>
+    <div class="pick-tip" id="pickTip">一个组号只能一台平板</div>
+  </div>
+</div>
+
+<!-- 老师的批注笔迹（学生端只显示，不能画） -->
+<canvas class="annot-canvas stu" id="stuAnnot"></canvas>
+
+<div class="net-bar" id="netBar">📶 网络不稳，正在自动重连…</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="assets/student.js?v=1"></script>
+</body>
+</html>

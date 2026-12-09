@@ -1,0 +1,103 @@
+// Package media decodes the data URLs produced by the courseware and writes
+// them as image files.
+package media
+
+import (
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+const MaxImageBytes = 8 << 20
+
+var ErrNotImage = errors.New("not an image data URL")
+var ErrTooLarge = errors.New("image too large")
+
+// DecodeDataURL accepts only image/jpeg, image/png and image/webp data URLs.
+func DecodeDataURL(data string) ([]byte, string, error) {
+	data = strings.TrimSpace(data)
+	if !strings.HasPrefix(data, "data:image/") {
+		return nil, "", ErrNotImage
+	}
+	comma := strings.IndexByte(data, ',')
+	if comma < 0 {
+		return nil, "", ErrNotImage
+	}
+	head := data[:comma]
+	body := data[comma+1:]
+	var ext string
+	switch {
+	case strings.Contains(head, "image/jpeg"), strings.Contains(head, "image/jpg"):
+		ext = ".jpg"
+	case strings.Contains(head, "image/png"):
+		ext = ".png"
+	case strings.Contains(head, "image/webp"):
+		ext = ".webp"
+	default:
+		return nil, "", ErrNotImage
+	}
+	if !strings.Contains(head, ";base64") {
+		return nil, "", ErrNotImage
+	}
+	raw, err := base64.StdEncoding.DecodeString(body)
+	if err != nil {
+		return nil, "", fmt.Errorf("bad base64: %w", err)
+	}
+	if len(raw) > MaxImageBytes {
+		return nil, "", ErrTooLarge
+	}
+	if len(raw) < 16 {
+		return nil, "", ErrNotImage
+	}
+	return raw, ext, nil
+}
+
+// SaveDataURL writes the decoded image into dir.  hint must already be a
+// short, filesystem-safe ASCII label.  It returns a path relative to baseDir
+// when baseDir is supplied, otherwise the absolute path.
+func SaveDataURL(dir, baseDir, hint, data string) (relPath, absPath string, err error) {
+	raw, ext, err := DecodeDataURL(data)
+	if err != nil {
+		return "", "", err
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", "", err
+	}
+	name := fmt.Sprintf("%s-%d%s", sanitize(hint), time.Now().UnixNano(), ext)
+	absPath = filepath.Join(dir, name)
+	if err := os.WriteFile(absPath, raw, 0o644); err != nil {
+		return "", "", err
+	}
+	if baseDir != "" {
+		if rel, e := filepath.Rel(baseDir, absPath); e == nil {
+			relPath = filepath.ToSlash(rel)
+		}
+	}
+	if relPath == "" {
+		relPath = absPath
+	}
+	return relPath, absPath, nil
+}
+
+func sanitize(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '_' {
+			b.WriteRune(r)
+		} else {
+			b.WriteByte('-')
+		}
+	}
+	out := strings.Trim(b.String(), "-")
+	if out == "" {
+		out = "shot"
+	}
+	if len(out) > 80 {
+		out = out[:80]
+	}
+	return out
+}

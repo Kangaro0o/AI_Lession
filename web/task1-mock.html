@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>学生端（不用 3D）· 效果预览</title>
+<style>
+  *{box-sizing:border-box;}
+  body{margin:0;background:#F4F7FB;font-family:-apple-system,"Microsoft YaHei","PingFang SC",sans-serif;}
+  .mock-head{padding:14px 18px;background:#fff;border-bottom:1px solid #E3EAF3;}
+  .mock-brand{font-size:19px;font-weight:700;color:#1B4FD8;}
+  .mock-tip{margin-top:6px;font-size:16px;color:#5A6B85;}
+  .mock-grid{
+    display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding:14px;
+    max-width:1100px;margin:0 auto;
+  }
+  .ocard{
+    background:#fff;border:3px solid #E3EAF3;border-radius:16px;padding:10px 8px 8px;
+    display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;
+    transition:all .15s;position:relative;min-height:156px;justify-content:center;
+  }
+  .ocard img{max-width:84%;max-height:98px;object-fit:contain;}
+  .ocard .nm{font-size:20px;font-weight:700;color:#243B5E;}
+  .ocard.on{border-color:#22C55E;background:#F0FDF4;box-shadow:0 0 0 4px rgba(34,197,94,.15);}
+  .ocard.on::after{
+    content:"\2713";position:absolute;top:4px;right:12px;color:#22C55E;
+    font-size:28px;font-weight:900;
+  }
+  .ocard .ph{
+    width:88px;height:88px;border-radius:12px;background:#EDF2F8;color:#9DB0C8;
+    display:flex;align-items:center;justify-content:center;font-size:13px;text-align:center;
+  }
+  .mock-foot{
+    position:sticky;bottom:0;background:#fff;border-top:1px solid #E3EAF3;
+    padding:12px 18px;display:flex;align-items:center;gap:14px;
+  }
+  .mock-status{font-size:17px;color:#5A6B85;flex:1;}
+  .mock-submit{
+    font-size:20px;font-weight:800;padding:12px 34px;border-radius:14px;border:none;
+    background:#1B4FD8;color:#fff;cursor:pointer;
+  }
+</style>
+</head>
+<body>
+<div class="mock-head">
+  <div class="mock-brand">人的消化器官 · 小侦探答题台</div>
+  <div class="mock-tip">任务一 · 点一点，把"能帮助饼干消化"的器官选出来（选中的变绿打勾）</div>
+</div>
+<div class="mock-grid" id="grid"></div>
+<div class="mock-foot">
+  <div class="mock-status" id="st">已选 0 个</div>
+  <button class="mock-submit">提交任务</button>
+</div>
+<script src="assets/organs.js"></script>
+<script>
+var IMG = window.ORGAN_IMG || {};
+var grid = document.getElementById('grid');
+window.ORGANS.forEach(function (o) {
+  var card = document.createElement('div');
+  card.className = 'ocard';
+  var src = IMG[o.id];
+  if (src) {
+    var im = document.createElement('img');
+    im.src = src;
+    im.alt = o.name;
+    card.appendChild(im);
+  } else {
+    var ph = document.createElement('div');
+    ph.className = 'ph';
+    ph.textContent = '图片待补';
+    card.appendChild(ph);
+  }
+  var nm = document.createElement('div');
+  nm.className = 'nm';
+  nm.textContent = o.name;
+  card.appendChild(nm);
+  card.addEventListener('click', function () {
+    card.classList.toggle('on');
+    var n = document.querySelectorAll('.ocard.on').length;
+    document.getElementById('st').textContent = '已选 ' + n + ' 个';
+  });
+  grid.appendChild(card);
+});
+</script>
+</body>
+</html>

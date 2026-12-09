@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>造光</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;}
+  html,body{height:100%;}
+  body{
+    overflow:hidden; background:#FFF8F0; color:#2B2B2B;
+    font-family:"PingFang SC","Microsoft YaHei","Hiragino Sans GB",system-ui,sans-serif;
+  }
+  /* 画面尺寸单位：下面所有字号、间距都跟着课件区域的大小等比缩放 */
+  .stage{width:100%;height:100%;container-type:size;}
+  .sheet{
+    height:100%; display:flex; flex-direction:column;
+    padding:4.2cqh 3.2cqw 4.6cqh;
+  }
+
+  /* 材料 */
+  .mat{
+    flex:0 0 auto; align-self:center; max-width:94%;
+    margin:0 0 2.8cqh; padding:1.3cqh 2.6cqw;
+    background:#fff; color:#2B2B2B; text-align:center;
+    border:1px solid #F0DFD0; border-radius:999px;
+    box-shadow:0 4px 14px rgba(80,50,30,.10);
+    font-size:min(3.9cqh, 2.2cqw); font-weight:700; line-height:1.45;
+  }
+
+  /* 左图 右步骤 */
+  .body{flex:1 1 auto; min-height:0; display:flex; gap:2.6cqw;}
+  .left{flex:0 0 42%; min-width:0; display:flex; flex-direction:column; gap:1.7cqh;}
+  .pic{
+    flex:1 1 auto; min-height:0; display:flex; align-items:center; justify-content:center;
+    background:#fff; border:1px solid #F0DFD0; border-radius:1.8cqh; overflow:hidden; padding:1cqh;
+  }
+  .pic img{max-width:100%; max-height:100%; object-fit:contain; display:block; border-radius:1cqh;}
+  .warn{
+    flex:0 0 auto; align-self:center; max-width:100%;
+    padding:1.15cqh 2.2cqw; border-radius:999px;
+    background:#D93B30; color:#fff; white-space:nowrap;
+    font-size:min(3.9cqh, 2.15cqw); font-weight:800;
+    box-shadow:0 6px 18px rgba(217,59,48,.32);
+  }
+  .warn i{font-style:normal; margin-right:.45em;}
+
+  /* 活动准备 */
+  .steps{
+    flex:1 1 auto; min-width:0; align-self:center;
+    display:flex; flex-direction:column; gap:1.5cqh;
+    font-size:min(3.9cqh, 2.25cqw); line-height:1.58; color:#333;
+  }
+  .steps .lh{font-weight:800; font-size:1.1em; margin-bottom:.2cqh;}
+  .steps ol{list-style:none; display:flex; flex-direction:column; gap:1.5cqh;}
+  .steps li{display:flex; gap:.5em; text-align:justify;}
+  .steps li b{flex:0 0 auto; color:#D9532B; font-weight:800;}
+
+  /* 竖屏（平板）：上下排列 —— 材料 → 图片 → 注意 → 活动准备 */
+  @container (aspect-ratio < 1.15){
+    .sheet{padding:3cqh 4.5cqw;}
+    .mat{
+      margin:0 0 2.2cqh; padding:1.5cqh 3.6cqw; border-radius:2cqh;
+      font-size:clamp(15px, 4.4cqw, 21px); text-align:left;
+    }
+    .body{flex-direction:column; gap:1.8cqh;}
+    .left{flex:0 0 auto;}
+    .pic{flex:0 1 auto; min-height:0; padding:1.2cqh;}
+    .pic img{max-height:38cqh;}
+    .warn{margin-top:1.8cqh; padding:1.5cqh 4.2cqw; font-size:clamp(15px, 4.4cqw, 21px);}
+    .steps{align-self:stretch; gap:1.3cqh; font-size:clamp(15px, 4.4cqw, 21px);}
+    .steps ol{gap:1.3cqh;}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <main class="sheet">
+
+    <div class="mat"><span>材料：</span>两根带导线的鳄鱼夹、一小截细钢丝、三个电池盒及电池、沙盘</div>
+
+    <div class="body">
+      <div class="left">
+        <figure class="pic"><img src="task3_setup.jpg" alt="自制钢丝光源的实验装置：细钢丝、带导线的鳄鱼夹、沙盘、电池盒"></figure>
+        <div class="warn"><i>⚠</i>通电时千万不要触摸钢丝！</div>
+      </div>
+
+      <section class="steps">
+        <div class="lh">活动准备：</div>
+        <ol><li><b>1.</b><span>准备一根细钢丝，把两根带导线的鳄鱼夹一端分别夹在细钢丝的两头。</span></li>
+          <li><b>2.</b><span>把鳄鱼夹立在沙盘中。</span></li>
+          <li><b>3.</b><span>组装好电池盒，两根带导线的鳄鱼夹另一端接电池组正极和负极。</span></li>
+          <li><b>4.</b><span>小组观察现象。1分钟后立马把电池盒上的鳄鱼夹取下。完成记录单填写。</span></li></ol>
+      </section>
+    </div>
+
+  </main>
+</div>
+
+<script>
+  /* 学生端 / 教师端会来问课件是否就绪。造光是活动指导页，没有要在平板上提交的答案。 */
+  window.__APP__ = {
+    ready: true,
+    snapshot: function () { return ''; },
+    getAnswer: function () { return null; },
+    getLayout: function () { return {}; },
+    applyLayout: function () {},
+    reset: function () {}
+  };
+</script>
+</body>
+</html>
+</html>
