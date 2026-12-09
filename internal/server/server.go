@@ -375,21 +375,46 @@ func (s *Server) defaultSaveDir() string {
 	return DefaultSaveDir(s.cfg.BaseDir, s.cfg.DataDir)
 }
 
-// DefaultSaveDir prefers the user's Desktop and falls back to data/exports.
+// desktopCandidates returns the desktop locations used by the original
+// Python program plus the OneDrive redirection locations seen on Windows.
+// The order follows the classroom requirement: local Desktop, Chinese
+// 桌面, the OneDrive environment root, then ~/OneDrive.
+func desktopCandidates(home string, getenv func(string) string) []string {
+	var out []string
+	seen := map[string]bool{}
+	add := func(p string) {
+		if p == "" {
+			return
+		}
+		p = filepath.Clean(p)
+		if !seen[p] {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	add(filepath.Join(home, "Desktop"))
+	add(filepath.Join(home, "桌面"))
+	if getenv != nil {
+		for _, key := range []string{"OneDrive", "OneDriveConsumer", "OneDriveCommercial"} {
+			if od := strings.TrimSpace(getenv(key)); od != "" {
+				add(filepath.Join(od, "Desktop"))
+				add(filepath.Join(od, "桌面"))
+			}
+		}
+	}
+	add(filepath.Join(home, "OneDrive", "Desktop"))
+	add(filepath.Join(home, "OneDrive", "桌面"))
+	return out
+}
+
+// DefaultSaveDir prefers the user's desktop and falls back to data/exports.
 func DefaultSaveDir(baseDir, dataDir string) string {
 	fallback := filepath.Join(dataDir, "exports")
 	home, err := os.UserHomeDir()
 	if err != nil || home == "" {
 		return fallback
 	}
-	candidates := []string{filepath.Join(home, "Desktop")}
-	if onWindows() {
-		candidates = []string{
-			filepath.Join(home, "Desktop"),
-			filepath.Join(home, "OneDrive", "Desktop"),
-		}
-	}
-	for _, p := range candidates {
+	for _, p := range desktopCandidates(home, os.Getenv) {
 		if st, err := os.Stat(p); err == nil && st.IsDir() {
 			return p
 		}

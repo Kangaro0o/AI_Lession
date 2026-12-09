@@ -22,7 +22,7 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	v := "task1"
 	m.SetView(&v)
 	m.Pause(false)
-	if _, code, _ := m.Submit(state.Submission{
+	if _, code := m.Submit(state.Submission{
 		Group: "3", Task: "task1", Answer: map[string]any{"yes": []any{"台灯"}},
 		ShotPath: "photos/r1-task1-g3-submit.jpg", Time: "10:01",
 	}); code != "" {

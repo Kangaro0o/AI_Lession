@@ -56,6 +56,41 @@ func DecodeDataURL(data string) ([]byte, string, error) {
 	return raw, ext, nil
 }
 
+// SaveDataURLNamed writes the decoded image to a deterministic base name
+// (replacing any previous file with the same base and a different image
+// extension).  It is used for /api/submit so a re-submit of the same
+// (round, task, group) replaces the stored screenshot, matching the
+// overwrite semantics of the original server.
+func SaveDataURLNamed(dir, baseDir, base, data string) (relPath, absPath string, err error) {
+	raw, ext, err := DecodeDataURL(data)
+	if err != nil {
+		return "", "", err
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", "", err
+	}
+	base = sanitize(base)
+	absPath = filepath.Join(dir, base+ext)
+	matches, _ := filepath.Glob(filepath.Join(dir, base+".*"))
+	for _, old := range matches {
+		if old != absPath {
+			_ = os.Remove(old)
+		}
+	}
+	if err := os.WriteFile(absPath, raw, 0o644); err != nil {
+		return "", "", err
+	}
+	if baseDir != "" {
+		if rel, e := filepath.Rel(baseDir, absPath); e == nil {
+			relPath = filepath.ToSlash(rel)
+		}
+	}
+	if relPath == "" {
+		relPath = absPath
+	}
+	return relPath, absPath, nil
+}
+
 // SaveDataURL writes the decoded image into dir.  hint must already be a
 // short, filesystem-safe ASCII label.  It returns a path relative to baseDir
 // when baseDir is supplied, otherwise the absolute path.

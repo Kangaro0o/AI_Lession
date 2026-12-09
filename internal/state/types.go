@@ -4,7 +4,11 @@
 // working.
 package state
 
-import "fmt"
+import (
+	"fmt"
+	"strconv"
+	"strings"
+)
 
 const (
 	GroupMax = 15
@@ -279,13 +283,40 @@ func ValidateView(v *string) error {
 	return nil
 }
 
+// NormalizeGroup canonicalises a group number.  Leading zeros are removed
+// ("01" and "1" identify the same group) and only ASCII decimal values within
+// 1..15 are accepted.
+func NormalizeGroup(g string) (string, error) {
+	g = strings.TrimSpace(g)
+	if g == "" {
+		return "", fmt.Errorf("bad group")
+	}
+	for i := 0; i < len(g); i++ {
+		if g[i] < '0' || g[i] > '9' {
+			return "", fmt.Errorf("bad group")
+		}
+	}
+	n, err := strconv.Atoi(g)
+	if err != nil || n < 1 || n > GroupMax {
+		return "", fmt.Errorf("bad group")
+	}
+	return strconv.Itoa(n), nil
+}
+
+// NormalizeSubmitGroup keeps the original /api/submit fallback for an empty
+// group ("未编号") but rejects non-numeric groups.
+func NormalizeSubmitGroup(g string) (string, error) {
+	if strings.TrimSpace(g) == "" {
+		return "未编号", nil
+	}
+	return NormalizeGroup(g)
+}
+
 func ParseGroup(g string) (int, error) {
-	var n int
-	if _, err := fmt.Sscanf(g, "%d", &n); err != nil {
+	ng, err := NormalizeGroup(g)
+	if err != nil {
 		return 0, err
 	}
-	if n < 1 || n > GroupMax {
-		return 0, fmt.Errorf("bad group")
-	}
+	n, _ := strconv.Atoi(ng)
 	return n, nil
 }

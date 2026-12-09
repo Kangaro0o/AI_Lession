@@ -15,13 +15,10 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"strings"
 	"time"
 )
-
-func onWindows() bool { return runtime.GOOS == "windows" }
 
 // ListenHTTP binds the first free port in [low, high].
 func ListenHTTP(low, high int) (net.Listener, int, error) {

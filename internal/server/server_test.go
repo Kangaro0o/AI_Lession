@@ -203,8 +203,8 @@ func TestPathTraversalRejected(t *testing.T) {
 	}
 }
 
-func TestStudentFlowAndDuplicates(t *testing.T) {
-	_, ts, _ := newTestServer(t)
+func TestStudentFlowAndOverwrite(t *testing.T) {
+	_, ts, base := newTestServer(t)
 
 	if got := postJSON(t, ts, "/api/submit", map[string]any{"group": "1", "task": "task1"}); got["error"] != "not_started" {
 		t.Fatalf("submit before start: %v", got)
@@ -226,7 +226,7 @@ func TestStudentFlowAndDuplicates(t *testing.T) {
 
 	shot := imageDataURL(600)
 	if got := postJSON(t, ts, "/api/submit", map[string]any{
-		"group": "1", "task": "task1", "answer": map[string]any{"yes": []any{"台灯"}},
+		"group": "01", "task": "task1", "answer": map[string]any{"yes": []any{"台灯"}},
 		"layout": map[string]any{"page": 2}, "shot": shot, "time": "10:01",
 	}); got["ok"] != true {
 		t.Fatalf("submit: %v", got)
@@ -235,33 +235,47 @@ func TestStudentFlowAndDuplicates(t *testing.T) {
 	subs := state1["submissions"].(map[string]any)
 	rec, ok := subs["task1#1"].(map[string]any)
 	if !ok {
-		t.Fatalf("submission missing: %v", subs)
+		t.Fatalf("submission missing (group 01 should normalise to 1): %v", subs)
+	}
+	if rec["group"] != "1" {
+		t.Fatalf("stored group = %v", rec["group"])
 	}
 	if _, hasShot := rec["shot"]; hasShot {
 		t.Fatalf("shot leaked into /api/state")
 	}
+	ver1 := state1["version"].(float64)
 
-	// Duplicate submission is ignored (same answer remains).
+	// The original Python handler assigns STATE['submissions'][task#group],
+	// so a second submit replaces the first item (latest wins).
 	if got := postJSON(t, ts, "/api/submit", map[string]any{
 		"group": "1", "task": "task1", "answer": map[string]any{"yes": []any{"别的"}},
 		"shot": imageDataURL(700), "time": "10:02",
-	}); got["duplicate"] != true {
-		t.Fatalf("duplicate: %v", got)
+	}); got["ok"] != true {
+		t.Fatalf("overwrite submit: %v", got)
+	} else if _, hasDup := got["duplicate"]; hasDup {
+		t.Fatalf("duplicate field should be gone: %v", got)
 	}
 	state2 := getState(t, ts)
 	rec2 := state2["submissions"].(map[string]any)["task1#1"].(map[string]any)
-	if fmt.Sprint(rec2["answer"]) == "" || !strings.Contains(fmt.Sprint(rec2["answer"]), "台灯") {
-		t.Fatalf("duplicate overwrote answer: %v", rec2["answer"])
+	if !strings.Contains(fmt.Sprint(rec2["answer"]), "别的") {
+		t.Fatalf("latest submit should win: %v", rec2["answer"])
+	}
+	if state2["version"].(float64) <= ver1 {
+		t.Fatalf("overwrite did not bump version: %v -> %v", ver1, state2["version"])
+	}
+	photos, err := os.ReadDir(filepath.Join(base, "photos"))
+	if err != nil || len(photos) != 1 {
+		t.Fatalf("overwrite should keep one photo, got %d (%v)", len(photos), err)
 	}
 
-	// Snapshot endpoints.
-	resp, err := http.Get(ts.URL + "/api/shot?t=task1&g=1")
+	// Snapshot endpoints (query group "01" must resolve to the normalised key).
+	resp, err := http.Get(ts.URL + "/api/shot?t=task1&g=01")
 	if err != nil {
 		t.Fatal(err)
 	}
 	body, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
-	if resp.StatusCode != 200 || len(body) != 600 || resp.Header.Get("Content-Type") != "image/jpeg" {
+	if resp.StatusCode != 200 || len(body) != 700 || resp.Header.Get("Content-Type") != "image/jpeg" {
 		t.Fatalf("shot: %d len=%d ct=%s", resp.StatusCode, len(body), resp.Header.Get("Content-Type"))
 	}
 
@@ -330,6 +344,52 @@ func TestStudentFlowAndDuplicates(t *testing.T) {
 	rounds := st["rounds"].(map[string]any)
 	if len(rounds["1"].(map[string]any)) != 2 {
 		t.Fatalf("round archive: %v", rounds)
+	}
+}
+
+func TestGroupNormalizationAPI(t *testing.T) {
+	_, ts, _ := newTestServer(t)
+	got := postJSON(t, ts, "/api/pick", map[string]any{"group": "01", "dev": "pad-A"})
+	if got["ok"] != true || got["group"] != "1" {
+		t.Fatalf("pick 01: %v", got)
+	}
+	if got := postJSON(t, ts, "/api/pick", map[string]any{"group": "1", "dev": "pad-B"}); got["error"] != "taken" {
+		t.Fatalf("01 and 1 should be the same group: %v", got)
+	}
+	resp, err := http.Post(ts.URL+"/api/pick", "application/json", strings.NewReader(`{"group":"abc","dev":"x"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("non-numeric pick status %d", resp.StatusCode)
+	}
+	resp, err = http.Post(ts.URL+"/api/pick", "application/json", strings.NewReader(`{"group":"16","dev":"x"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("out-of-range pick status %d", resp.StatusCode)
+	}
+
+	postJSON(t, ts, "/api/start", map[string]any{"started": true})
+	postJSON(t, ts, "/api/pause", map[string]any{"paused": false})
+	postJSON(t, ts, "/api/view", map[string]any{"view": "task1"})
+	resp, err = http.Post(ts.URL+"/api/submit", "application/json",
+		strings.NewReader(`{"group":"1a","task":"task1"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("non-numeric submit status %d", resp.StatusCode)
+	}
+	if got := postJSON(t, ts, "/api/submit", map[string]any{"group": "01", "task": "task1"}); got["ok"] != true {
+		t.Fatalf("submit 01: %v", got)
+	}
+	if _, ok := getState(t, ts)["submissions"].(map[string]any)["task1#1"]; !ok {
+		t.Fatalf("submission key not normalised")
 	}
 }
 
@@ -510,6 +570,125 @@ func TestFinishExportZipAndClear(t *testing.T) {
 	}
 	if !hasTxt || !hasPhoto {
 		t.Fatalf("zip entries missing: %+v", zr.File)
+	}
+}
+
+func TestDefaultSaveDirDesktopLayouts(t *testing.T) {
+	base := t.TempDir()
+	dataDir := filepath.Join(base, "data")
+	mkdir := func(p string) {
+		if err := os.MkdirAll(p, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cases := []struct {
+		name string
+		set  func(home string) (want string, oneDrive string)
+	}{
+		{"macOS Desktop", func(home string) (string, string) {
+			p := filepath.Join(home, "Desktop")
+			mkdir(p)
+			return p, ""
+		}},
+		{"Chinese 桌面", func(home string) (string, string) {
+			p := filepath.Join(home, "桌面")
+			mkdir(p)
+			return p, ""
+		}},
+		{"OneDrive env Desktop", func(home string) (string, string) {
+			od := filepath.Join(home, "od-root")
+			mkdir(filepath.Join(od, "Desktop"))
+			return filepath.Join(od, "Desktop"), od
+		}},
+		{"OneDrive env 桌面", func(home string) (string, string) {
+			od := filepath.Join(home, "od-root")
+			mkdir(filepath.Join(od, "桌面"))
+			return filepath.Join(od, "桌面"), od
+		}},
+		{"home OneDrive Desktop", func(home string) (string, string) {
+			p := filepath.Join(home, "OneDrive", "Desktop")
+			mkdir(p)
+			return p, ""
+		}},
+		{"home OneDrive 桌面", func(home string) (string, string) {
+			p := filepath.Join(home, "OneDrive", "桌面")
+			mkdir(p)
+			return p, ""
+		}},
+		{"fallback data/exports", func(home string) (string, string) {
+			return filepath.Join(dataDir, "exports"), ""
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			t.Setenv("USERPROFILE", home)
+			t.Setenv("OneDrive", "")
+			t.Setenv("OneDriveConsumer", "")
+			want, od := tc.set(home)
+			if od != "" {
+				t.Setenv("OneDrive", od)
+			}
+			if got := DefaultSaveDir(base, dataDir); got != want {
+				t.Fatalf("DefaultSaveDir = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+func TestFinishUsesChineseDesktop(t *testing.T) {
+	s, ts, _ := newTestServer(t)
+	s.cfg.DefaultSaveDir = "" // force the real desktop-candidate path
+	home := t.TempDir()
+	desk := filepath.Join(home, "桌面")
+	if err := os.MkdirAll(desk, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("OneDrive", "")
+	t.Setenv("OneDriveConsumer", "")
+	t.Setenv("OneDriveCommercial", "")
+
+	postJSON(t, ts, "/api/start", map[string]any{"started": true})
+	postJSON(t, ts, "/api/pause", map[string]any{"paused": false})
+	postJSON(t, ts, "/api/view", map[string]any{"view": "task1"})
+	postJSON(t, ts, "/api/submit", map[string]any{"group": "1", "task": "task1", "answer": map[string]any{}})
+	res := postJSON(t, ts, "/api/finish", map[string]any{"school": "测试小学", "className": "一（1）班", "teacher": "老师"})
+	if res["ok"] != true {
+		t.Fatalf("finish: %v", res)
+	}
+	target, _ := res["dir"].(string)
+	if !strings.HasPrefix(target, desk+string(os.PathSeparator)) {
+		t.Fatalf("export target %q is not under Chinese desktop %q", target, desk)
+	}
+}
+
+func TestDesktopCandidatesOrder(t *testing.T) {
+	home := t.TempDir()
+	od := filepath.Join(home, "od-root")
+	got := desktopCandidates(home, func(k string) string {
+		if k == "OneDrive" {
+			return od
+		}
+		return ""
+	})
+	want := []string{
+		filepath.Join(home, "Desktop"),
+		filepath.Join(home, "桌面"),
+		filepath.Join(od, "Desktop"),
+		filepath.Join(od, "桌面"),
+		filepath.Join(home, "OneDrive", "Desktop"),
+		filepath.Join(home, "OneDrive", "桌面"),
+	}
+	if len(got) != len(want) {
+		t.Fatalf("candidates = %#v", got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("candidate[%d] = %q, want %q", i, got[i], want[i])
+		}
 	}
 }
 

@@ -70,8 +70,11 @@ func TestPauseArchivesRound(t *testing.T) {
 
 func TestPickConflict(t *testing.T) {
 	m, _ := NewManager(&memPersister{})
-	if _, code := m.Pick("1", "devA"); code != "" {
+	if _, code := m.Pick("01", "devA"); code != "" {
 		t.Fatalf("pick A: %s", code)
+	}
+	if _, ok := m.st.Picked["1"]; !ok {
+		t.Fatalf("group \"01\" was not normalised: %#v", m.st.Picked)
 	}
 	if _, code := m.Pick("1", "devA"); code != "" {
 		t.Fatalf("same device re-pick: %s", code)
@@ -88,31 +91,71 @@ func TestPickConflict(t *testing.T) {
 	}
 }
 
-func TestSubmitRulesAndDuplicate(t *testing.T) {
+func TestSubmitRulesAndOverwrite(t *testing.T) {
 	m, _ := NewManager(&memPersister{})
-	if _, code, _ := m.Submit(Submission{Group: "1", Task: "task1"}); code != "not_started" {
+	if _, code := m.Submit(Submission{Group: "1", Task: "task1"}); code != "not_started" {
 		t.Fatalf("expected not_started, got %q", code)
 	}
 	m.Start(true)
 	v := "task1"
 	m.SetView(&v)
 	m.Pause(false)
-	ver, code, dup := m.Submit(Submission{Group: "1", Task: "task1", Answer: map[string]any{"yes": []any{"a"}}})
-	if code != "" || dup || ver == 0 {
-		t.Fatalf("submit: %d %q %v", ver, code, dup)
+	ver1, code := m.Submit(Submission{Group: "01", Task: "task1", Answer: map[string]any{"yes": []any{"a"}}})
+	if code != "" || ver1 == 0 {
+		t.Fatalf("submit: %d %q", ver1, code)
 	}
-	if _, code, _ := m.Submit(Submission{Group: "2", Task: "task3"}); code != "not_current" {
+	if _, ok := m.st.Submissions["task1#1"]; !ok {
+		t.Fatalf("group \"01\" was not normalised to \"1\": %#v", m.st.Submissions)
+	}
+	if _, code := m.Submit(Submission{Group: "2", Task: "task3"}); code != "not_current" {
 		t.Fatalf("expected not_current, got %q", code)
 	}
-	if _, code, dup := m.Submit(Submission{Group: "1", Task: "task1", Answer: map[string]any{"yes": []any{"b"}}}); code != "" || !dup {
-		t.Fatalf("duplicate should be ignored: %q %v", code, dup)
+	ver2, code := m.Submit(Submission{Group: "1", Task: "task1", Answer: map[string]any{"yes": []any{"b"}}})
+	if code != "" {
+		t.Fatalf("overwrite submit: %q", code)
+	}
+	if ver2 <= ver1 {
+		t.Fatalf("overwrite did not bump version: %d -> %d", ver1, ver2)
 	}
 	if len(m.st.Submissions) != 1 {
-		t.Fatalf("duplicate added a row")
+		t.Fatalf("overwrite added a row")
 	}
 	got := m.st.Submissions["task1#1"].Answer.(map[string]any)["yes"].([]any)[0]
-	if got != "a" {
-		t.Fatalf("duplicate overwrote the first answer: %v", got)
+	if got != "b" {
+		t.Fatalf("latest submit should win, got %v", got)
+	}
+	if _, code := m.Submit(Submission{Group: "abc", Task: "task1"}); code != "bad group" {
+		t.Fatalf("non-numeric group: %q", code)
+	}
+	if _, code := m.Submit(Submission{Group: "16", Task: "task1"}); code != "bad group" {
+		t.Fatalf("out-of-range group: %q", code)
+	}
+}
+
+func TestGroupNormalization(t *testing.T) {
+	for _, in := range []string{"1", "01", " 001 ", "15"} {
+		got, err := NormalizeGroup(in)
+		if err != nil {
+			t.Fatalf("NormalizeGroup(%q): %v", in, err)
+		}
+		want := in
+		switch in {
+		case "01":
+			want = "1"
+		case " 001 ":
+			want = "1"
+		}
+		if got != want {
+			t.Fatalf("NormalizeGroup(%q)=%q want %q", in, got, want)
+		}
+	}
+	for _, in := range []string{"", "0", "16", "abc", "1.0", "+1", "-1", "１"} {
+		if _, err := NormalizeGroup(in); err == nil {
+			t.Fatalf("NormalizeGroup(%q) should fail", in)
+		}
+	}
+	if got, err := NormalizeSubmitGroup(""); err != nil || got != "未编号" {
+		t.Fatalf("empty submit group: %q %v", got, err)
 	}
 }
 

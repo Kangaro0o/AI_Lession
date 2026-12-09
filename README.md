@@ -104,7 +104,7 @@ Windows：双击 `build\classroom-windows-amd64.exe`，或在命令行运行。
   photos/               学生提交的截图（导出时复制到导出目录）
 ```
 
-- 下课导出默认写到当前用户桌面：macOS `~/Desktop`，Windows `%USERPROFILE%\Desktop`（也尝试 `OneDrive\Desktop`）；不可用时退回 `data/exports/`。
+- 下课导出默认写到当前用户桌面，按顺序尝试 `~/Desktop`、`~/桌面`、`$OneDrive/Desktop`、`$OneDrive/桌面`、`~/OneDrive/Desktop`、`~/OneDrive/桌面`（Windows 中文桌面与 OneDrive 重定向都覆盖），全部不存在时退回 `data/exports/`。
 - 导出完成后清空 `submissions`、`saves`、批注、`photos/` 和投屏缓存；数据库只保留空的当前课堂记录。
 - 没有任何遥测、外联接口或自动更新；除 Go 模块代理（仅构建时）外不访问网络。
 - 如需彻底清除本机数据：停止程序后删除 `data/` 和 `photos/`。

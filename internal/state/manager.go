@@ -152,9 +152,11 @@ func (m *Manager) SetView(view *string) (int, error) {
 
 // Pick returns ver and a stable error code ("taken" / "bad group").
 func (m *Manager) Pick(group, dev string) (int, string) {
-	if _, err := ParseGroup(group); err != nil {
+	g, err := NormalizeGroup(group)
+	if err != nil {
 		return 0, "bad group"
 	}
+	group = g
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	cur := m.st.Picked[group]
@@ -170,6 +172,9 @@ func (m *Manager) Kick(group string) int {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if group != "" {
+		if g, err := NormalizeGroup(group); err == nil {
+			group = g
+		}
 		delete(m.st.Picked, group)
 	} else {
 		m.st.Picked = map[string]*Pick{}
@@ -179,33 +184,31 @@ func (m *Manager) Kick(group string) int {
 }
 
 // Submit stores an answer.  Possible error codes mirror the original server:
-// not_started, bad task, not_current.
-func (m *Manager) Submit(sub Submission) (int, string, bool) {
+// not_started, bad task, bad group, not_current.
+//
+// The original Python handler writes straight into
+// STATE['submissions'][f'{task}#{group}']; submitting again for the same task
+// and group overwrites the previous item rather than appending or ignoring it.
+func (m *Manager) Submit(sub Submission) (int, string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if !m.st.Started {
-		return 0, "not_started", false
+		return 0, "not_started"
 	}
 	if !IsTask(sub.Task) {
-		return 0, "bad task", false
+		return 0, "bad task"
 	}
-	group := sub.Group
-	if group == "" {
-		group = "未编号"
+	group, err := NormalizeSubmitGroup(sub.Group)
+	if err != nil {
+		return 0, "bad group"
 	}
 	if m.st.View != nil && IsTask(*m.st.View) && sub.Task != *m.st.View {
-		return 0, "not_current", false
-	}
-	key := sub.Task + "#" + group
-	if _, exists := m.st.Submissions[key]; exists {
-		// The frontend locks the button after the first upload; a retry or a
-		// second tablet is deliberately ignored rather than counted twice.
-		return m.st.Version, "", true
+		return 0, "not_current"
 	}
 	sub.Group = group
-	m.st.Submissions[key] = &sub
+	m.st.Submissions[sub.Task+"#"+group] = &sub
 	m.commitLocked()
-	return m.st.Version, "", false
+	return m.st.Version, ""
 }
 
 func (m *Manager) SaveSnapshot(task, group string, save Save) (int, string) {
@@ -217,8 +220,9 @@ func (m *Manager) SaveSnapshot(task, group string, save Save) (int, string) {
 	if !IsTask(task) {
 		return 0, "bad task"
 	}
-	if group == "" {
-		group = "未编号"
+	group, err := NormalizeSubmitGroup(group)
+	if err != nil {
+		return 0, "bad group"
 	}
 	key := task + "#" + group
 	list := append(m.st.Saves[key], save)
@@ -347,19 +351,6 @@ func cloneSubs(in map[string]*Submission) map[string]*Submission {
 
 func round4(v float64) float64 {
 	return float64(int64(v*10000+0.5)) / 10000
-}
-
-// SubmissionExists reports whether this round already has an answer for the
-// task/group pair.  It lets the HTTP layer avoid writing an orphan photo for a
-// duplicate upload.
-func (m *Manager) SubmissionExists(task, group string) bool {
-	if group == "" {
-		group = "未编号"
-	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	_, ok := m.st.Submissions[task+"#"+group]
-	return ok
 }
 
 // SaveNow persists the current snapshot without changing the version.

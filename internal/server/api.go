@@ -332,7 +332,11 @@ func (s *Server) handlePick(w http.ResponseWriter, r *http.Request) {
 		s.bad(w, r, http.StatusBadRequest, "bad json")
 		return
 	}
-	group := strings.TrimSpace(asString(payload["group"]))
+	group, err := state.NormalizeGroup(asString(payload["group"]))
+	if err != nil {
+		s.bad(w, r, http.StatusBadRequest, "bad group")
+		return
+	}
 	dev := strings.TrimSpace(asString(payload["dev"]))
 	ver, code := s.mgr.Pick(group, dev)
 	switch code {
@@ -359,7 +363,16 @@ func (s *Server) handleKick(w http.ResponseWriter, r *http.Request) {
 		s.bad(w, r, http.StatusBadRequest, "bad json")
 		return
 	}
-	ver := s.mgr.Kick(strings.TrimSpace(asString(payload["group"])))
+	group := strings.TrimSpace(asString(payload["group"]))
+	if group != "" {
+		ng, err := state.NormalizeGroup(group)
+		if err != nil {
+			s.bad(w, r, http.StatusBadRequest, "bad group")
+			return
+		}
+		group = ng
+	}
+	ver := s.mgr.Kick(group)
 	s.writeJSON(w, r, http.StatusOK, map[string]any{"ok": true, "version": ver})
 }
 
@@ -502,9 +515,13 @@ func (s *Server) handleSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	task := strings.TrimSpace(asString(payload["task"]))
-	group := strings.TrimSpace(asString(payload["group"]))
+	group, gerr := state.NormalizeSubmitGroup(asString(payload["group"]))
 	if !state.IsTask(task) {
 		s.bad(w, r, http.StatusBadRequest, "bad task")
+		return
+	}
+	if gerr != nil {
+		s.bad(w, r, http.StatusBadRequest, "bad group")
 		return
 	}
 	if v := s.mgr.View(); v.View != nil && state.IsTask(*v.View) && task != *v.View {
@@ -553,12 +570,13 @@ func (s *Server) handleSubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	task := strings.TrimSpace(asString(payload["task"]))
-	group := strings.TrimSpace(asString(payload["group"]))
-	if group == "" {
-		group = "未编号"
-	}
+	group, gerr := state.NormalizeSubmitGroup(asString(payload["group"]))
 	if !state.IsTask(task) {
 		s.bad(w, r, http.StatusBadRequest, "bad task")
+		return
+	}
+	if gerr != nil {
+		s.bad(w, r, http.StatusBadRequest, "bad group")
 		return
 	}
 	if v := s.mgr.View(); v.View != nil && state.IsTask(*v.View) && task != *v.View {
@@ -567,17 +585,12 @@ func (s *Server) handleSubmit(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	if s.mgr.SubmissionExists(task, group) {
-		s.writeJSON(w, r, http.StatusOK, map[string]any{
-			"ok": true, "version": s.mgr.View().Version, "duplicate": true,
-		})
-		return
-	}
 	shot := asString(payload["shot"])
 	var shotPath string
 	if shot != "" {
-		rel, _, err := media.SaveDataURL(s.cfg.PhotosDir, s.cfg.BaseDir,
-			fmt.Sprintf("%s-g%s-submit", task, group), shot)
+		round := s.mgr.View().Round
+		base := fmt.Sprintf("r%d-%s-g%s-submit", round, task, group)
+		rel, _, err := media.SaveDataURLNamed(s.cfg.PhotosDir, s.cfg.BaseDir, base, shot)
 		if err != nil {
 			s.bad(w, r, http.StatusBadRequest, "bad shot")
 			return
@@ -592,7 +605,7 @@ func (s *Server) handleSubmit(w http.ResponseWriter, r *http.Request) {
 	if layout == nil {
 		layout = []any{}
 	}
-	ver, code, _ := s.mgr.Submit(state.Submission{
+	ver, code := s.mgr.Submit(state.Submission{
 		Group: group, Task: task, Answer: answer, Shot: shot,
 		Layout: layout, Time: asString(payload["time"]), ShotPath: shotPath,
 	})
@@ -603,6 +616,8 @@ func (s *Server) handleSubmit(w http.ResponseWriter, r *http.Request) {
 		})
 	case "bad task":
 		s.bad(w, r, http.StatusBadRequest, "bad task")
+	case "bad group":
+		s.bad(w, r, http.StatusBadRequest, "bad group")
 	case "not_current":
 		s.writeJSON(w, r, http.StatusOK, map[string]any{
 			"ok": false, "error": "not_current", "msg": "老师已经切换到别的任务了",
@@ -615,7 +630,11 @@ func (s *Server) handleSubmit(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleSaves(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	task := q.Get("t")
-	group := q.Get("g")
+	group, ok := canonicalQueryGroup(q.Get("g"))
+	if !ok {
+		s.writeJSON(w, r, http.StatusOK, map[string]any{"ok": true, "items": []any{}})
+		return
+	}
 	st := s.mgr.State()
 	items := []map[string]any{}
 	for i, save := range st.Saves[task+"#"+group] {
@@ -626,10 +645,20 @@ func (s *Server) handleSaves(w http.ResponseWriter, r *http.Request) {
 	s.writeJSON(w, r, http.StatusOK, map[string]any{"ok": true, "items": items})
 }
 
+// canonicalQueryGroup normalises ?g= for the read-only snapshot endpoints.
+func canonicalQueryGroup(g string) (string, bool) {
+	ng, err := state.NormalizeGroup(g)
+	return ng, err == nil
+}
+
 func (s *Server) handleSaveShot(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	task := q.Get("t")
-	group := q.Get("g")
+	group, ok := canonicalQueryGroup(q.Get("g"))
+	if !ok {
+		s.writeJSON(w, r, http.StatusNotFound, map[string]any{"ok": false, "error": "no shot"})
+		return
+	}
 	idx, _ := strconv.Atoi(q.Get("i"))
 	st := s.mgr.State()
 	list := st.Saves[task+"#"+group]
@@ -648,7 +677,11 @@ func (s *Server) handleSaveShot(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleShot(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	group := q.Get("g")
+	group, ok := canonicalQueryGroup(q.Get("g"))
+	if !ok {
+		s.writeJSON(w, r, http.StatusNotFound, map[string]any{"ok": false, "error": "no shot"})
+		return
+	}
 	task := q.Get("t")
 	if task == "" {
 		task = "task1"

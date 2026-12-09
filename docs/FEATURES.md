@@ -39,11 +39,11 @@
 
 | 行为 | 实现 |
 | --- | --- |
-| 选 1–15 组 | `POST /api/pick {group,dev}`；组号范围由服务端和前端共同校验 |
+| 选 1–15 组 | `POST /api/pick {group,dev}`；数字组号归一化（`"01"` → `"1"`），非数字或超出 1–15 返回 400 |
 | 一个组只能一台平板 | `picked[group].dev` 不同即 `taken`；同设备刷新/重选不冲突 |
 | 未开始/未发布任务 | 服务端 `started=false` 时提交返回 `not_started`；未选组不出任务页 |
 | 提交答案与截图 | `POST /api/submit`：`answer`、`layout`、`shot`、`time`；截图解码后写入 `photos/` |
-| 同轮重复提交 | 服务端以 `task#group` 为键；已存在时返回 `duplicate:true` 且不覆盖第一条 |
+| 同轮重复提交 | 在同一轮内按 `(任务, 组)` 覆盖，最新一次生效；切换轮次时当前提交归档并清空，因此等价于按 `(轮次, 任务, 组)` 覆盖（与原 Python `STATE["submissions"][f"{task}#{group}"] = item` 一致）。返回 `{ok,version}`，没有 `duplicate` 字段 |
 | 切任务后旧任务提交 | `view` 是具体任务且 `task != view` 时返回 `not_current` |
 | 暂停遮罩 | 状态 `paused` → `applyPause()` 给所有任务加遮罩 |
 | 已提交锁定 | 快照/刷新后服务端 `submissions` 里有本组记录 → `lockTask` |
@@ -101,6 +101,7 @@
 - 学生提交/保存的 data URL 会校验 `image/jpeg|png|webp`，解码后写入 `photos/`；数据库只保存相对路径，避免体积膨胀。
 - 下课导出：
   - 目录名：`光源-学校-班级-教师-YYYYMMDD-HHMM`（空字段跳过，自动去重）。
+  - 桌面候选（按顺序，取第一个存在的目录）：`~/Desktop`、`~/桌面`、`$OneDrive/Desktop`、`$OneDrive/桌面`、`~/OneDrive/Desktop`、`~/OneDrive/桌面`；macOS 同样支持中文“桌面”。全部不存在时退回 `data/exports/`。
   - `提交记录.txt`：逐轮逐组列出组号、任务、时间、答案里的 `yes` 选项。
   - `提交记录.json`：`{"各轮提交": {轮次: {task#group: {...}}}}`（不含 base64 截图）。
   - `photos/`：本次课堂的全部学生截图。
@@ -113,6 +114,16 @@
 - 导出目录名做路径分隔符/控制字符清洗，目标必须位于用户选择的目录内。
 - 运行期无外联请求、无动态命令执行；唯一的外部进程调用是启动系统默认浏览器。
 - HTTPS 自签证书使用 `crypto/x509` 生成，10 年有效期，SAN 含 `localhost`、`127.0.0.1`、`::1` 和本机局域网地址；私钥权限 `0600`。
+
+## 与原 Python 实现的对照依据
+
+以下三点来自 `/tmp/exe_extract/server`（Python 3.12 marshal 字节码，反汇编只读，不运行原 exe）的对照结果：
+
+1. **下课导出目录**：`_default_save_dir` 的候选顺序为 `~/Desktop`、`~/OneDrive/Desktop`、`~/OneDrive/桌面`、`~/桌面`，之后才用 Windows Shell 的桌面已知文件夹兜底。Go 实现在保留这些候选的同时，按 T3 要求补充了 `$OneDrive/Desktop`、`$OneDrive/桌面`（以及 `$OneDriveConsumer`、`$OneDriveCommercial`），并统一在全部缺失时回退到 `data/exports/`。
+2. **重复提交**：`/api/submit` 的反汇编直接执行 `STATE['submissions'][f'{task}#{group}'] = item`，没有“已存在就返回/追加”的分支。因此同一任务、同一组再次提交是**覆盖**，版本号递增，返回 `{ok,version}`。Go 的 `Manager.Submit` 与 `/api/submit` 已按此语义实现；同轮截图使用确定文件名，覆盖时不会留下旧快照。
+3. **组号解析**：原字节码在 `/api/pick` 和 `/api/submit` 中只做 `str(payload.get('group','')).strip()`，**没有** `int()`，所以严格按原实现 `"01"` 与 `"1"` 会成为不同的键。T3 的验收要求“数字字符串归一化、非数字 400”，Go 实现按验收要求增加了 `NormalizeGroup`（`"01"` → `"1"`，1–15，非 ASCII 数字/越界拒绝）；前端本来就只发送 1–15，因此正常课堂行为不受影响。这是一处按 T3 要求做的、有意保留的加固。
+
+Go 的测试覆盖了这三个点：`TestDefaultSaveDirDesktopLayouts`、`TestFinishUsesChineseDesktop`、`TestDesktopCandidatesOrder`、`TestStudentFlowAndOverwrite`、`TestSubmitRulesAndOverwrite`、`TestGroupNormalization`、`TestGroupNormalizationAPI`。
 
 ## 构建与测试
 
