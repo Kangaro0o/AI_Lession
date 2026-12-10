@@ -86,7 +86,7 @@ body{
   .try{display:flex;flex-direction:column;gap:6px;min-height:0;cursor:pointer;padding:clamp(8px,1.2vmin,14px);transition:.18s;}
   .try:hover{background:rgba(30,48,76,.95);}
   .try.on{border-color:rgba(126,224,184,.55);box-shadow:0 0 0 2px rgba(126,224,184,.18);}
-  .trycap{flex:0 0 auto;font-size:clamp(13px,1.6vmin,18px);font-weight:700;color:#CFE2F5;}
+  .trycap{flex:0 0 auto;font-size:clamp(16px,3vmin,28px);font-weight:700;color:#CFE2F5;text-align:center;}
   .trycap b{color:#FFD68C;margin-right:5px;}
   .stage{flex:1;min-height:0;overflow:hidden;border-radius:12px;
     background:radial-gradient(120% 120% at 35% 45%,#0e1c2f 0%,#070d16 70%,#04080e 100%);
@@ -107,28 +107,33 @@ body{
   /* 结论选择 */
   .ask{flex:0 0 auto;display:flex;flex-direction:column;gap:8px;}
   /* 问题句：水平居中，字号比顶栏左上角的两个标题（18px / 20px）都小一点 */
-  .ask .q{font-size:clamp(15px,2.7vmin,17px);font-weight:700;color:#EAF2FA;text-align:center;}
+  .ask .q{font-size:clamp(15px,2.7vmin,17px);font-weight:700;color:#D93B30;text-align:center;}
   .opts{display:flex;flex-direction:column;gap:8px;}
   .opts .opt{width:100%;}
   .fb{font-size:clamp(12px,1.4vmin,16px);line-height:1.45;min-height:1.4em;color:#7EE0B8;}
   .fb.bad{color:#FCA5A5;}
 
   /* 翻页条 */
-  .pfoot{flex:0 0 auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  .pfoot{flex:0 0 auto;display:flex;align-items:center;gap:clamp(8px,1.2vmin,14px);flex-wrap:nowrap;
     font-size:clamp(11px,1.25vmin,14px);color:#9CC0FF;}
-  .pfoot .lock{color:#8FA8C8;}
-  .navbtn{font:inherit;font-size:clamp(12px,1.4vmin,16px);font-weight:700;padding:9px 18px;
+  .pfootmid{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:clamp(8px,1.4vmin,14px);overflow:hidden;}
+  .pfoot .stat{white-space:nowrap;}
+  .pfoot .lock{color:#8FA8C8;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .navbtn{font:inherit;font-size:clamp(12px,1.4vmin,16px);font-weight:700;padding:9px 18px;min-height:44px;
     border-radius:11px;cursor:pointer;color:#fff;background:linear-gradient(180deg,#2F6FED,#1E4FBF);
     border:1px solid #5B8FF0;margin-left:auto;transition:.15s;}
   .navbtn:hover{filter:brightness(1.1);}
   .navbtn[disabled]{opacity:.42;cursor:not-allowed;filter:grayscale(.5);}
-  .navbtn:empty{min-width:calc(38px + 1em);}
-  .navbtn:empty::before{content:"\200b";}
-  .navbtn.ghostbtn{background:rgba(20,34,56,.9);color:#CFE2F5;border:1px solid #2E4467;margin-left:0;}
+  /* 左右翻页箭头：统一深色玻璃描边样式，只留箭头 */
+  .navbtn.arrow{width:44px;height:44px;min-width:44px;padding:0;margin-left:0;
+    display:inline-flex;align-items:center;justify-content:center;
+    font-size:20px;line-height:1;font-weight:700;
+    background:rgba(20,34,56,.9);color:#CFE2F5;border:1px solid #2E4467;}
+  .navbtn.arrow.next{margin-left:auto;}
 
   /* ============ 第 2 页：分类（沿用原布局） ============ */
   .main{flex:1;min-height:0;display:grid;gap:clamp(8px,1.4vmin,16px);
-    grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) clamp(120px,22vh,180px);}
+    grid-template-columns:1fr;grid-template-rows:minmax(0,62fr) minmax(0,38fr);}
   .poolcard{display:flex;flex-direction:column;min-height:0;}
   .poolcard h2{margin-bottom:8px;}
   .pool{flex:1;min-height:0;display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(2,minmax(0,1fr));gap:clamp(6px,1vmin,12px);}
@@ -137,7 +142,7 @@ body{
   .thing:hover{background:rgba(34,54,84,.96);}
   .thing.sel{border-color:#5B8FF0;box-shadow:0 0 0 3px rgba(47,111,237,.35);}
   .thing.drag{opacity:.3;}
-  .ghost{position:fixed;z-index:99;pointer-events:none;transform:translate(-50%,-50%) scale(1.06);width:180px;box-shadow:0 12px 30px rgba(0,0,0,.55);}
+  .ghost{position:fixed;z-index:99;pointer-events:none;transform:translate(-50%,-50%) scale(1.06);width:180px;height:120px;box-shadow:0 12px 30px rgba(0,0,0,.55);}
   .baskets{display:grid;grid-template-columns:1fr 1fr;gap:clamp(8px,1.4vmin,16px);min-height:0;}
   .basket{display:flex;flex-direction:column;min-height:0;padding:10px 12px;}
   .basket h2{margin:0 0 6px;font-size:clamp(14px,1.7vmin,20px);}
@@ -147,10 +152,35 @@ body{
   .drop .thing{width:calc(25% - 7px);height:calc(50% - 4px);padding:0;}
   .legend{font-size:clamp(10px,1.2vmin,13px);color:#8FA8C8;font-weight:400;}
 
+  /* 第 3 页：思考页 */
+  .think{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;gap:clamp(10px,1.8vmin,22px);}
+  .think .fig{min-height:0;margin:0;display:flex;flex-direction:column;gap:8px;padding:clamp(8px,1.4vmin,16px);}
+  .think .fig .shot{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden;border-radius:10px;background:#050a12;}
+  .think .fig img{width:100%;height:100%;object-fit:cover;object-position:center;display:block;border-radius:10px;}
+  .think .fig figcaption{flex:0 0 auto;text-align:center;font-size:clamp(14px,2vmin,22px);font-weight:600;color:#CFE2F5;}
+  .thinkbulb{flex:0 0 auto;display:flex;justify-content:center;padding:2px 0;}
+  .bulbbtn{width:52px;height:52px;padding:0;border-radius:50%;cursor:pointer;
+    display:inline-flex;align-items:center;justify-content:center;font-size:26px;line-height:1;
+    color:#EAF3FF;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.32);
+    -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 8px 22px rgba(0,0,0,.38);transition:.15s;}
+  .bulbbtn:hover{background:rgba(255,255,255,.16);transform:scale(1.06);}
+  .bulbbtn.on{background:rgba(138,180,255,.22);border-color:rgba(138,180,255,.6);box-shadow:inset 0 1px 0 rgba(255,255,255,.24),0 0 22px rgba(138,180,255,.34);}
+  .thinkcard{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%) scale(.98);z-index:92;display:none;
+    width:min(90vw,1200px);min-height:34vh;padding:clamp(24px,4vmin,56px) clamp(28px,5vmin,72px);border-radius:28px;
+    align-items:center;justify-content:center;
+    background:linear-gradient(180deg,rgba(32,35,42,.9),rgba(10,12,16,.92));color:#EAF3FF;
+    border:1px solid rgba(255,255,255,.32);-webkit-backdrop-filter:blur(30px) saturate(150%);backdrop-filter:blur(30px) saturate(150%);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 32px 90px rgba(0,0,0,.7),0 0 90px rgba(138,180,255,.14);
+    font-size:clamp(32px,6.2vmin,68px);font-weight:700;line-height:1.35;text-align:center;letter-spacing:.01em;cursor:pointer;}
+  .thinkcard.show{display:flex;animation:thinkIn .18s ease;}
+  @keyframes thinkIn{from{opacity:0;transform:translate(-50%,-50%) scale(.96);}to{opacity:1;transform:translate(-50%,-50%) scale(1);}}
+
   /* 第 3 页：分类区写出类别名称（绿色 = 自然光源，橙色 = 人造光源，与两个区的虚线框同色） */
   .basket.named{padding:10px 14px 12px;}
   .basket.named h2{margin:0 0 6px;font-size:clamp(14px,1.8vmin,20px);font-weight:700;letter-spacing:.06em;}
   .basket.nat h2{color:#7EE0B8;}.basket.man h2{color:#FFC46E;}
+  .basket.yes h2{color:#7EE0B8;}.basket.no h2{color:#FFC46E;}
   .foot{font-size:clamp(11px,1.2vmin,14px);}
 
   /* 窄屏（平板竖屏 / 手机）：两种照法改为上下、结论区紧凑 */
@@ -161,9 +191,12 @@ body{
     .ask .q{font-size:15px;}
     .opts .opt{font-size:12.5px;padding:8px 11px;}
     .pool{grid-template-columns:repeat(2,1fr);grid-template-rows:repeat(4,minmax(0,1fr));}
-    .main{grid-template-rows:minmax(0,1fr) 150px;}
+    .drop .thing{width:calc(50% - 4px);height:calc(25% - 6px);}
     .basket.named h2{font-size:14px;}
-    .drop .thing{width:calc(50% - 4px);height:calc(50% - 4px);}
+  }
+  @media (max-width:700px){
+    .think{grid-template-columns:1fr;grid-template-rows:1fr 1fr;}
+    .think .fig figcaption{font-size:13px;}
   }
   body.mini .psub{display:none;}
 </style>
@@ -246,7 +279,7 @@ body{
     </div>
 
     <div class="pfoot">
-      <button class="navbtn" id="toPage2" type="button" aria-label="下一步"></button>
+      <button class="navbtn arrow next" id="toPage2" type="button" aria-label="下一步">→</button>
     </div>
 
   </section>
@@ -256,31 +289,60 @@ body{
 
     <div class="main">
       <div class="card poolcard">
-        <h2>图片 <span class="legend" id="poolTip">还剩 8 张</span></h2>
+        <h2><span class="legend" id="poolTip">还剩 8 张</span></h2>
         <div class="pool" id="pool"></div>
       </div>
       <div class="baskets">
-        <div class="card basket yes" id="yes"><div class="drop"></div></div>
-        <div class="card basket no" id="no"><div class="drop"></div></div>
+        <div class="card basket named yes" id="yes"><h2>是光源</h2><div class="drop"></div></div>
+        <div class="card basket named no" id="no"><h2>不是光源</h2><div class="drop"></div></div>
       </div>
     </div>
 
     <div class="pfoot">
-      <button class="navbtn ghostbtn" id="toPage1" type="button">← 上一步</button>
-      <span class="stat">已分类 <b id="cnt">0</b> / 8 张</span>
-      <span class="lock">拖动图片，或先点图片再点分类区</span>
-      <!-- 这个按钮随时可以点，没分完也能进入下一页（给光源分分类） -->
-      <button class="navbtn" id="toPage3" type="button" aria-label="下一步"></button>
+      <button class="navbtn arrow" id="toPage1" type="button" aria-label="上一步">←</button>
+      <span class="pfootmid">
+        <span class="stat">已分类 <b id="cnt">0</b> / 8 张</span>
+        <span class="lock">拖动图片，或先点图片再点分类区</span>
+      </span>
+      <!-- 这个按钮随时可以点，没分完也能进入下一页（思考页） -->
+      <button class="navbtn arrow next" id="toPage3" type="button" aria-label="下一步">→</button>
     </div>
 
   </section>
 
-  <!-- ==================== 第 3 步：给光源分分类（自然光源 / 人造光源） ==================== -->
+  <!-- ==================== 第 3 步：思考 ==================== -->
+  <section class="page" id="pageT">
+
+    <div class="think">
+      <figure class="card fig">
+        <div class="shot"><img src="think_fig1.jpg" alt="夏天，黑天鹅带着宝宝躲到树荫下"></div>
+        <figcaption>夏天，黑天鹅带着宝宝躲到树荫下</figcaption>
+      </figure>
+      <figure class="card fig">
+        <div class="shot"><img src="think_fig2.jpg" alt="在养小鸡的箱子里点亮灯泡"></div>
+        <figcaption>在养小鸡的箱子里点亮灯泡</figcaption>
+      </figure>
+    </div>
+
+    <div class="thinkbulb">
+      <button class="bulbbtn" id="thinkBulb" type="button" aria-label="灯泡">💡</button>
+    </div>
+
+    <div class="pfoot">
+      <button class="navbtn arrow" id="tBack" type="button" aria-label="上一步">←</button>
+      <button class="navbtn arrow next" id="tNext" type="button" aria-label="下一步">→</button>
+    </div>
+
+    <div class="thinkcard" id="thinkCard" role="dialog" aria-hidden="true">自然光源和人造光源</div>
+
+  </section>
+
+  <!-- ==================== 第 4 步：给光源分分类（自然光源 / 人造光源） ==================== -->
   <section class="page" id="page3">
 
     <div class="main">
       <div class="card poolcard">
-        <h2>图片 <span class="legend" id="poolTip3">还剩 8 张</span></h2>
+        <h2><span class="legend" id="poolTip3">还剩 8 张</span></h2>
         <div class="pool" id="pool3"></div>
       </div>
       <div class="baskets">
@@ -289,9 +351,10 @@ body{
       </div>
     </div>
 
-    <!-- 页脚不显示「已分类 N 张」（用户要求），只留返回上一页 -->
+    <!-- 页脚只保留左下返回上一页；mini 第 4 页右侧是页内提交按钮 -->
     <div class="pfoot">
-      <button class="navbtn ghostbtn" id="toPage2b" type="button">← 上一步</button>
+      <button class="navbtn arrow" id="toPage2b" type="button" aria-label="上一步">←</button>
+      <button class="navbtn" id="submitTaskBtn" type="button" style="display:none">提交任务</button>
     </div>
 
   </section>
@@ -435,24 +498,32 @@ body{
   /* ==================== 第 1 页：让字亮起来（教师演示） ==================== */
   var page1 = document.getElementById('page1'),
       page2 = document.getElementById('page2'),
+      pageT = document.getElementById('pageT'),
       page3 = document.getElementById('page3'),
       try1 = document.getElementById('try1'),
       try2 = document.getElementById('try2'),
       nextBtn = document.getElementById('toPage2'),
       backBtn = document.getElementById('toPage1'),
       next3 = document.getElementById('toPage3'),
-      back3 = document.getElementById('toPage2b');
+      back3 = document.getElementById('toPage2b'),
+      tNext = document.getElementById('tNext'),
+      tBack = document.getElementById('tBack'),
+      thinkBulb = document.getElementById('thinkBulb'),
+      thinkCard = document.getElementById('thinkCard'),
+      submitBtn = document.getElementById('submitTaskBtn');
 
-  var p1 = { tried1: false, tried2: false };
+  // tried：点亮过（只增不减，reset 清零）；lit：当前亮灭（随点击翻转）
+  var p1 = { tried1: false, tried2: false, lit1: false, lit2: false };
 
   function renderP1() {
-    try1.classList.toggle('on', p1.tried1);
-    try2.classList.toggle('on', p1.tried2);
+    try1.classList.toggle('on', p1.lit1);
+    try2.classList.toggle('on', p1.lit2);
     nextBtn.disabled = false;   // 按钮随时可以点，不用先点「打开手电筒」
   }
 
   function tryIt(which) {
-    if (which === 1) { p1.tried1 = true; } else { p1.tried2 = true; }
+    if (which === 1) { p1.tried1 = true; p1.lit1 = !p1.lit1; }
+    else { p1.tried2 = true; p1.lit2 = !p1.lit2; }
     renderP1();
   }
 
@@ -465,10 +536,42 @@ body{
   bindTry(try1, 1);
   bindTry(try2, 2);
 
+  /* 思考页灯泡卡：点按钮开/收，点卡片收起；离开第 3 页（协议页号 3）时自动收起 */
+  function setThinkCard(open) {
+    thinkCard.classList.toggle('show', open);
+    thinkCard.setAttribute('aria-hidden', open ? 'false' : 'true');
+    thinkBulb.classList.toggle('on', open);
+    thinkBulb.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+  thinkBulb.setAttribute('aria-expanded', 'false');
+  thinkBulb.addEventListener('click', function (e) {
+    e.stopPropagation();
+    setThinkCard(!thinkCard.classList.contains('show'));
+  });
+  thinkCard.addEventListener('click', function (e) { e.stopPropagation(); setThinkCard(false); });
+
+  /* 协议页号 1–4；现有 page1/page2/page3 分别对应 1/2/4，思考页 pageT 对应 3 */
+  var PAGE_ELS = { 1: page1, 2: page2, 3: pageT, 4: page3 };
+  var curPage = 1;
+
+  /* 页内提交：仅学生模式、第 4 页、且可分类图片已全部分完时显示。
+     未点燃的蜡烛按原设计不是光源、两个区都不放，所以 7 张光源图分完且 candle 留池也算完成。 */
+  function updateSubmitBtn() {
+    var show = false;
+    if (IS_MINI && curPage === 4 && typeof S3 !== 'undefined' && S3) {
+      var n = S3.count();
+      show = (n === 8) || (n === 7 && S3.map.candle == null);
+    }
+    submitBtn.style.display = show ? '' : 'none';
+  }
+
   function goPage(n) {
-    page1.classList.toggle('on', n === 1);
-    page2.classList.toggle('on', n === 2);
-    page3.classList.toggle('on', n === 3);
+    curPage = n;
+    Object.keys(PAGE_ELS).forEach(function (k) {
+      PAGE_ELS[k].classList.toggle('on', +k === n);
+    });
+    if (n !== 3) setThinkCard(false);
+    updateSubmitBtn();
     try { window.scrollTo(0, 0); } catch (e) {}
     // 通知外面（教师大屏 / 学生平板）现在停在第几页：大屏据此换顶部引导句，平板据此显示提示语
     try {
@@ -477,7 +580,14 @@ body{
   }
   nextBtn.addEventListener('click', function () { goPage(2); });
   next3.addEventListener('click', function () { goPage(3); });
-  back3.addEventListener('click', function () { goPage(2); });
+  back3.addEventListener('click', function () { goPage(3); });
+  tNext.addEventListener('click', function () { goPage(4); });
+  tBack.addEventListener('click', function () { goPage(2); });
+  submitBtn.addEventListener('click', function () {
+    try {
+      if (window.parent !== window) window.parent.postMessage({ type: 'task1-submit' }, '*');
+    } catch (e) {}
+  });
   if (IS_MINI) {
     // 学生端不显示探究页，也不给返回探究页的入口
     backBtn.style.display = 'none';
@@ -487,34 +597,71 @@ body{
   // 教师端从探究页开始；学生端（mini）直接进入分类页
   goPage(IS_MINI ? 2 : 1);
 
-  /* ==================== 分类页（第 2 页、第 3 页共用）：拖动图片，或先点图片再点分类区 ====================
+  /* ==================== 分类页（第 2 页、第 4 页共用）：复制式分类 ====================
      list  —— 这一页的图片 [id, 名称]
      zones —— 分类区 { 区的代号: 页面上的分类区元素 }
-     返回的对象里：map 每张图片放进哪个区（没放是 null）、sel 当前点选的图片 */
+     图片池始终保留全部原图；放入分类区后在框内生成副本。内部仍是单值映射
+     map[id] = 区代号 | null（每张图最多一份副本）。
+     操作：池图拖/点入区 → 放入；框内副本拖/点入另一区 → 移动；副本拖回池区域，
+     或选中后点池空白 → 移出；对同一区重复放入同一张 → 无变化。 */
   function makeSorter(list, zones, pool, onChange) {
-    var S = { map: {}, sel: null, nodes: {}, pool: pool };
+    var S = { map: {}, sel: null, pool: pool, _ignoreClickUntil: 0 };
     list.forEach(function (d) { S.map[d.id] = null; });
 
     function card(d) {
-      var c = LC.el('div', 'card thing'); c.dataset.id = d.id; c.tabIndex = 0; c.setAttribute('role', 'button');
+      var c = LC.el('div', 'card thing');
+      c.dataset.id = d.id; c.tabIndex = 0; c.setAttribute('role', 'button');
+      c.setAttribute('aria-label', d.nm);
       var im = document.createElement('img'); im.src = IMG[d.id]; im.alt = d.nm; im.draggable = false;
-      c.appendChild(im); S.nodes[d.id] = c;
-      c.addEventListener('click', function (e) { e.stopPropagation(); if (c._moved) { c._moved = false; return; } S.sel = S.sel === d.id ? null : d.id; render(); });
-      c.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); S.sel = S.sel === d.id ? null : d.id; render(); } });
-      dragify(c, d.id); return c;
+      c.appendChild(im);
+      c.addEventListener('click', function (e) {
+        e.stopPropagation();
+        if (Date.now() < S._ignoreClickUntil) return;
+        S.sel = S.sel === d.id ? null : d.id; render();
+      });
+      c.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); S.sel = S.sel === d.id ? null : d.id; render(); }
+      });
+      dragify(c, d.id);
+      return c;
+    }
+
+    function inPool(x, y) {
+      var r = pool.getBoundingClientRect();
+      return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
     }
 
     function dragify(card, id) {
       var start = null, ghost = null, moved = false;
-      card.addEventListener('pointerdown', function (e) { start = { x: e.clientX, y: e.clientY }; moved = false; card.setPointerCapture && card.setPointerCapture(e.pointerId); });
+      card.addEventListener('pointerdown', function (e) {
+        start = { x: e.clientX, y: e.clientY }; moved = false;
+        try { card.setPointerCapture && card.setPointerCapture(e.pointerId); } catch (err) {}
+      });
       card.addEventListener('pointermove', function (e) {
         if (!start) return; var dx = e.clientX - start.x, dy = e.clientY - start.y;
-        if (!moved && Math.abs(dx) + Math.abs(dy) > 10) { moved = true; ghost = card.cloneNode(true); ghost.className = 'card thing ghost'; ghost.style.left = e.clientX + 'px'; ghost.style.top = e.clientY + 'px'; document.body.appendChild(ghost); card.classList.add('drag'); }
+        if (!moved && Math.abs(dx) + Math.abs(dy) > 10) {
+          moved = true; ghost = card.cloneNode(true); ghost.className = 'card thing ghost';
+          ghost.style.left = e.clientX + 'px'; ghost.style.top = e.clientY + 'px';
+          document.body.appendChild(ghost); card.classList.add('drag');
+        }
         if (ghost) { ghost.style.left = e.clientX + 'px'; ghost.style.top = e.clientY + 'px'; hot(hit(e.clientX, e.clientY)); }
       });
-      function end(e) { if (!start) return; if (ghost) { var w = hit(e.clientX, e.clientY); if (w) place(id, w); ghost.remove(); ghost = null; card.classList.remove('drag'); hot(null); card._moved = true; } start = null; }
+      function end(e) {
+        if (!start) return;
+        if (ghost) {
+          S._ignoreClickUntil = Date.now() + 120;  // 拖拽结束后 render 会换掉节点，吞掉随之而来的 click
+          var w = hit(e.clientX, e.clientY);
+          if (w) place(id, w);
+          else if (inPool(e.clientX, e.clientY)) remove(id);
+          ghost.remove(); ghost = null; hot(null);
+        }
+        start = null;
+      }
       card.addEventListener('pointerup', end);
-      card.addEventListener('pointercancel', function () { if (ghost) { ghost.remove(); ghost = null; } card.classList.remove('drag'); start = null; hot(null); });
+      card.addEventListener('pointercancel', function () {
+        if (ghost) { ghost.remove(); ghost = null; }
+        card.classList.remove('drag'); start = null; hot(null);
+      });
     }
 
     function hit(x, y) {
@@ -526,21 +673,34 @@ body{
     }
     function hot(w) { for (var k in zones) zones[k].classList.toggle('hot', w === k); }
     function place(id, w) { S.map[id] = w; S.sel = null; render(); }
+    function remove(id) { if (S.map[id]) S.map[id] = null; S.sel = null; render(); }
 
     Object.keys(zones).forEach(function (k) {
-      zones[k].addEventListener('click', function (e) { e.stopPropagation(); if (S.sel) { var id = S.sel; S.sel = null; place(id, k); } });
+      zones[k].addEventListener('click', function (e) {
+        e.stopPropagation();
+        if (S._ignoreClickUntil && Date.now() < S._ignoreClickUntil) return;
+        if (S.sel) { var id = S.sel; S.sel = null; place(id, k); }
+      });
     });
-    pool.addEventListener('click', function (e) { if (e.target === pool && S.sel) { S.sel = null; render(); } });
+    // 点池空白：已选中的图若在分类区里则移出；只选池中原图时仅取消选择
+    pool.addEventListener('click', function (e) {
+      if (e.target !== pool) return;
+      if (S.sel) { remove(S.sel); }
+    });
 
     function render() {
       pool.innerHTML = '';
       Object.keys(zones).forEach(function (k) { zones[k].querySelector('.drop').innerHTML = ''; });
       list.forEach(function (d) {
-        var c = S.nodes[d.id] || card(d);
-        c.classList.toggle('sel', S.sel === d.id);
+        var orig = card(d);
+        if (S.sel === d.id) orig.classList.add('sel');
+        pool.appendChild(orig);
         var w = S.map[d.id];
-        if (w && zones[w]) zones[w].querySelector('.drop').appendChild(c);
-        else pool.appendChild(c);
+        if (w && zones[w]) {
+          var cp = card(d);                 // 框内副本与原图一样可交互
+          if (S.sel === d.id) cp.classList.add('sel');
+          zones[w].querySelector('.drop').appendChild(cp);
+        }
       });
       if (onChange) onChange(S.map);
     }
@@ -562,17 +722,18 @@ body{
       var n = S2.count();
       document.getElementById('cnt').textContent = n;
       document.getElementById('poolTip').textContent = '还剩 ' + (8 - n) + ' 张';
-      // 这个按钮随时可以点：没分完也能进入第 3 页（给光源分分类）
+      // 这个按钮随时可以点：没分完也能进入第 3 页（思考页）
       next3.disabled = false;
     });
 
-  /* ==================== 第 3 页：给光源分分类 —— 自然光源 / 人造光源 ====================
-     未点燃的蜡烛不是光源，两个区都不该放它（故意留着）。这一页的页脚不显示「已分类 N 张」。 */
+  /* ==================== 第 4 页：给光源分分类 —— 自然光源 / 人造光源 ====================
+     未点燃的蜡烛不是光源，两个区都不该放它（故意留着）。 */
   var S3 = makeSorter(DATA3, { nat: document.getElementById('nat'), man: document.getElementById('man') },
     document.getElementById('pool3'),
     function () {
       var n = S3.count();
       document.getElementById('poolTip3').textContent = '还剩 ' + (8 - n) + ' 张';
+      updateSubmitBtn();
     });
 
   /* ==================== 大屏快照 / 提交 / 排版还原 ==================== */
@@ -601,22 +762,26 @@ body{
       var o = {}, c = {};
       DATA.forEach(function (x) { o[x.id] = S2.map[x.id] == null ? null : (S2.map[x.id] === 'yes' ? '光源' : '不是光源'); });
       DATA3.forEach(function (x) { var w = S3.map[x.id]; c[x.id] = w == null ? null : (w === 'nat' ? '自然光源' : '人造光源'); });
-      return { explore: { tried1: p1.tried1, tried2: p1.tried2 }, picks: o, classes: c };
+      return { explore: { tried1: p1.tried1, tried2: p1.tried2, lit1: p1.lit1, lit2: p1.lit2 }, picks: o, classes: c };
     },
     getLayout: function () {
-      return { map: S2.map, e: { t1: p1.tried1, t2: p1.tried2 }, map3: S3.map };
+      return { map: S2.map, e: { t1: p1.tried1, t2: p1.tried2, l1: p1.lit1, l2: p1.lit2 }, map3: S3.map };
     },
     applyLayout: function (l) {
       if (!l) return;
       if (l.e) {
-        p1.tried1 = !!l.e.t1; p1.tried2 = !!l.e.t2;
+        var t1 = !!l.e.t1, t2 = !!l.e.t2;
+        p1.tried1 = t1; p1.tried2 = t2;
+        // 兼容旧 {t1,t2}：没有 l1/l2 时 lit 跟随 tried
+        p1.lit1 = ('l1' in l.e) ? !!l.e.l1 : t1;
+        p1.lit2 = ('l2' in l.e) ? !!l.e.l2 : t2;
       }
       S2.apply(l.map);
       S3.apply(l.map3);
       renderP1();
     },
     reset: function () {
-      p1.tried1 = false; p1.tried2 = false;
+      p1.tried1 = false; p1.tried2 = false; p1.lit1 = false; p1.lit2 = false;
       S2.apply(null); S3.apply(null);
       goPage(IS_MINI ? 2 : 1); renderP1();
     }
