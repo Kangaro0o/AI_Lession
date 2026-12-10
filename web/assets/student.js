@@ -745,11 +745,12 @@
     var proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
     try { ws = new WebSocket(proto + location.host + '/ws'); }
     catch (e) { setTimeout(connectWS, 2000); return; }
-    ws.onopen = function () { wsOk = true; wsRetry = 0; };
+    ws.onopen = function () { wsOk = true; wsRetry = 0; netBar(false); };
     ws.onmessage = function (ev) {
       var m = null;
       try { m = JSON.parse(ev.data); } catch (e) { return; }
       if (m && m.type === 'state' && m.state) {
+        netBar(false);                       // 连接已恢复：收起断线提示条
         try { handleState(m.state); } catch (e) {}
         try { applyAnnotFromState(m.state); } catch (e) {}
       }
