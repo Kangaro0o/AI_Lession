@@ -51,7 +51,7 @@
       </div>
       <div class="task-actions">
         <button class="btn" type="button" data-act="submit" data-task="task1">提交任务</button>
-        <span class="st-hint" id="hint1">三个场景里都有光，找出光是从哪里来的。</span>
+        <span class="st-hint" id="hint1">给光源分分类：哪些是自然光源，哪些是人造光源？</span>
       </div>
     </div>
   </section>
@@ -108,5 +108,14 @@
 <div class="toast" id="toast"></div>
 
 <script src="assets/student.js?v=1"></script>
+<script>
+/* task1-hint-by-page */
+// 辨光：平板上的提示语只在这一环节的第 3 页（给光源分分类）显示，第 1、2 页不显示
+(function () {
+  function fit(n) { var h = document.getElementById('hint1'); if (h) h.style.display = (n === 3) ? '' : 'none'; }
+  window.addEventListener('message', function (e) { var d = e.data; if (d && d.type === 'task1-page') fit(d.page); });
+  fit(2);
+})();
+</script>
 </body>
 </html>

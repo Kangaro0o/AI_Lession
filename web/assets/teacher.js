@@ -103,6 +103,35 @@
     post('/api/view', { view: task });
   }
 
+  /* ---------------- 辨光第 2 页：标题行右端的 💡，点一下在屏幕中间显示光源的概念 ---------------- */
+  // 按钮上不放文字；只在分类页（第 2 页）显示。卡片放在辨光区里，离开辨光或翻回第 1 页就自动不显示。
+  function hideConcept() {
+    var card = $('#conceptCard'), btn = $('#conceptBtn');
+    if (card) card.classList.remove('show');
+    if (btn) btn.classList.remove('on');
+  }
+
+  function initConcept() {
+    var sec1c = $('#sec1'), h2c = sec1c && sec1c.querySelector('h2');
+    if (!h2c || $('#conceptBtn')) return;
+    var btn = document.createElement('button');
+    btn.type = 'button'; btn.id = 'conceptBtn'; btn.className = 'concept-btn';
+    btn.title = '光源的概念'; btn.setAttribute('aria-label', '光源的概念');
+    btn.textContent = '💡';
+    h2c.appendChild(btn);
+
+    var card = document.createElement('div');
+    card.id = 'conceptCard'; card.className = 'concept-card';
+    card.innerHTML = '能<b>自行</b>发光且<b>正在</b>发光的物体称为光源。';
+    sec1c.appendChild(card);               // 放在辨光区里：离开辨光或翻回第 1 页就自动不显示
+
+    btn.addEventListener('click', function () {
+      var on = card.classList.toggle('show');
+      btn.classList.toggle('on', on);
+    });
+    card.addEventListener('click', hideConcept);   // 点一下文本框就收起
+  }
+
   /* ---------------- 导入：观察地球 ---------------- */
   function unloadIntro() {
     var si = $('#secIntro');
@@ -754,6 +783,7 @@
     });
 
     initAnnot();
+    initConcept();
     initCast();
     initDlgs();
     renderGroups();
@@ -763,13 +793,14 @@
 
   window.__T = S;   // 调试用
 
-  /* 辨光（task1）内页切换：第 2 页分类时顶部引导句换成「分分类」，回第 1 页恢复 */
-  var T1_H2 = { 1: '怎么让字亮起来？', 2: '按照你的理解，来给这些发光的物体分分类' };
+  /* 辨光（task1）内页切换：第 2 页、第 3 页是学生分类，顶部引导句跟着换；回第 1 页恢复 */
+  var T1_H2 = { 1: '怎么让字亮起来？', 2: '按照你的理解，来给这些发光的物体分分类', 3: '给光源分分类：哪些是自然光源，哪些是人造光源？' };
   window.addEventListener('message', function (ev) {
     var d = ev.data;
     if (!d || d.type !== 'task1-page' || !T1_H2[d.page]) return;
-    var sec1 = document.getElementById('sec1');       // 第 2 页才显示「已提交 N 组」
-    if (sec1) sec1.classList.toggle('t1-p2', d.page === 2);
+    var sec1 = document.getElementById('sec1');       // 第 2、3 页（学生分类）才显示「已提交 N 组」
+    if (sec1) sec1.classList.toggle('t1-p2', d.page >= 2);
+    if (d.page < 2) hideConcept();         // 翻回第 1 页时收起「光源的概念」，下次进分类页不残留
     var h = document.querySelector('#sec1 h2');
     if (!h || !h.firstChild || h.firstChild.nodeType !== 3) return;
     h.firstChild.nodeValue = T1_H2[d.page];

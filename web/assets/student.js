@@ -280,7 +280,7 @@
   /* 按现在的状态决定屏幕上该显示什么 */
   function render() {
     if (finishedShown) return;
-    if (!started || (view && !group)) { showWait(); return; }
+    if (!group || !started) { showWait(); return; }
     if (!view) { showIntro(); return; }
     showTask(view);
   }

@@ -1,6 +1,6 @@
 # 功能与实现对照
 
-本项目的目标是保留原《光源》互动课堂的全部课堂行为，只替换运行方式：Python HTTP 服务 → Go 单二进制，前端仍使用原解包页面。除 `web/assets/teacher.js`、`web/assets/student.js` 的通信部分外，课件 HTML/CSS/视频/图片均未改动。
+本项目的目标是保留原《光源》互动课堂的全部课堂行为，只替换运行方式：Python HTTP 服务 → Go 单二进制，前端仍使用原解包页面。除 `web/assets/teacher.js`、`web/assets/student.js` 的通信部分、`web/teacher.html`/`web/student.html`/`web/assets/style.css` 的界面层，以及随新版 EXE 更新的 `web/assets/task1.html`、`web/assets/earth.html` 外，其余课件 HTML/CSS/视频/图片均未改动。
 
 ## 页面与入口
 
@@ -11,8 +11,8 @@
 | 手机投屏 `/cast` | `web/cast.html` | `/cast`、`/cast.html`；HTTPS 端口主要服务此页 |
 | 3D 检测 `/diag.html` | 原样嵌入 | 原包缺少 `assets/task1-3d.html`，检测页只能显示下载失败 |
 | 无 3D 预览 `/task1-mock.html` | 原样嵌入 | 原包缺少 `assets/organs.js`，预览卡片会显示“图片待补” |
-| 寻光（地球） | `web/assets/earth.html` | 3D 地球，离线可用 |
-| 辨光（任务一） | `web/assets/task1.html` | 两页分类答题，`window.__APP__` 暴露 snapshot/getAnswer/getLayout |
+| 寻光（地球） | `web/assets/earth.html` | 3D 地球，离线可用；可拖动旋转、滚轮缩放、双击/按钮复位 |
+| 辨光（任务一） | `web/assets/task1.html` | 三页：①让字亮起来（演示）②是/不是光源分类 ③自然光源/人造光源分类；`window.__APP__` 暴露 snapshot/getAnswer/getLayout/applyLayout/reset |
 | 造光（任务三） | `web/assets/task3.html` | 活动指导页；“保存一次”走 `/api/save` |
 | 溯光（任务四） | `web/assets/task4.html` + `night.mp4` | 视频支持 HTTP Range |
 | 投屏 App | `web/assets/cast-app.apk` | `/cast.apk` 下载，MIME `application/vnd.android.package-archive` |
@@ -26,9 +26,10 @@
 | 开始上课 | `POST /api/start`，随后 `POST /api/pause {paused:true}` 锁住学生；清空上一轮提交、批注，进入“寻光” |
 | 暂停/继续 | `POST /api/pause`；继续时把当前提交归档到 `rounds[round]`、清空当前提交并 `round++`，与 Python 版一致 |
 | 切任务 | `POST /api/view`；学生端经 WS 立即跟随，对应 iframe 锁定/解锁 |
-| 15 个组号 | `/api/state` 的 `picked`/`submissions`；前端 `homeGroups`/`groupBar` |
+| 15 个组号 | `/api/state` 的 `picked`/`submissions`；首页底部 `homeGroups` 玻璃芯片条 + 任务页底部 `groupBar`；已选组绿色高亮 |
+| 光源的概念（辨光第 2 页） | 标题行右端 💡 玻璃圆按钮（`#conceptBtn`），点击弹出居中玻璃概念卡 `#conceptCard`（“能**自行**发光且**正在**发光的物体称为光源。”），点按钮或卡片收起；第 1 页/其他任务不显示 |
 | 同组第二台平板被拒 | `/api/pick` 比较 `dev`；冲突返回 `{ok:false,error:"taken"}` |
-| 全部退回重选 | `POST /api/kick`（空组号=全部）；学生端检测到本组不再在 `picked` 后回到选组遮罩 |
+| 全部退回重选 | **本项目保留**（新版 EXE 已删除）：`POST /api/kick`（空组号=全部）；学生端检测到本组不再在 `picked` 后回到选组遮罩 |
 | 点组号看答案 | `POST /api/view` 选中后读 `/api/submissions` 里的 `state`；`/api/shot` 返回提交截图 |
 | 查看保存的作业 | `/api/saves?t=&g=` 列出次数，`/api/saveShot?t=&g=&i=` 打开原图 |
 | 批注画笔/撤回/清除/橡皮 | `POST /api/annot`（`add`/`undo`/`clear`）；`annotSeq` 递增 |
@@ -41,7 +42,8 @@
 | --- | --- |
 | 选 1–15 组 | `POST /api/pick {group,dev}`；数字组号归一化（`"01"` → `"1"`），非数字或超出 1–15 返回 400；空组号 pick 返回 400（与原实现 `no group` 一致） |
 | 一个组只能一台平板 | `picked[group].dev` 不同即 `taken`；同设备刷新/重选不冲突 |
-| 未开始/未发布任务 | 服务端 `started=false` 时提交返回 `not_started`；未选组不出任务页 |
+| 未开始/未发布任务 | 服务端 `started=false` 时提交返回 `not_started`；`render()` 以 `!group || !started` 为准：未选组时即使教师 `view` 为空也停留在选组/等待遮罩，不显示任务介绍页 |
+| 辨光提示语按页显示 | `#hint1` 文案为“给光源分分类：哪些是自然光源，哪些是人造光源？”，只在 task1 第 3 页显示；第 1、2 页及刚进入时隐藏（`student.html` 内联脚本监听 `task1-page` 消息） |
 | 提交答案与截图 | `POST /api/submit`：`answer`、`layout`、`shot`、`time`；截图解码后写入 `photos/` |
 | 同轮重复提交 | 在同一轮内按 `(任务, 组)` 覆盖，最新一次生效；切换轮次时当前提交归档并清空，因此等价于按 `(轮次, 任务, 组)` 覆盖（与原 Python `STATE["submissions"][f"{task}#{group}"] = item` 一致）。返回 `{ok,version}`，没有 `duplicate` 字段；新提交不带 shot 时会删除旧确定性截图 |
 | 切任务后旧任务提交 | `view` 是具体任务且 `task != view` 时返回 `not_current` |
@@ -49,6 +51,17 @@
 | 已提交锁定 | 快照/刷新后服务端 `submissions` 里有本组记录 → `lockTask` |
 | 教师批注 | WS 状态里的 `annot`/`annotSeq` 立即重绘；WS 断开时长轮询 `/api/annotAsk` 兜底 |
 | 下课结束页 | 状态 `finished=true` → `showFinished()`，并清理本机 localStorage 组号/课次 |
+
+## 辨光（task1）三页与答案字段
+
+| 页 | 内容 | 提交/还原字段 |
+| --- | --- | --- |
+| 第 1 页 | “让字亮起来”教师演示；两个实验可点但不阻塞，“下一步”随时可点 | `explore.tried1/tried2`，layout 里为 `e.t1/e.t2` |
+| 第 2 页 | 8 张图分“是光源 / 不是光源”；随时可进入第 3 页 | `picks[id]` = `"光源"` / `"不是光源"` / `null`；layout 里为 `map` |
+| 第 3 页 | 8 张图分“自然光源 / 人造光源”；未点燃的蜡烛不属于光源，可留在图片池；页脚只有“← 上一步” | `classes[id]` = `"自然光源"` / `"人造光源"` / `null`；layout 里为 `map3` |
+
+- 大屏快照 `lines` 同时包含“自然光源”“人造光源”“没有放进两个区”三行。
+- `applyLayout` 用 `map`/`map3` 恢复第 2、3 页摆法；`reset` 清空两页并回到第 1 页（学生端回到第 2 页）。
 
 ## HTTP API
 

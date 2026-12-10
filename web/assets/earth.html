@@ -14,7 +14,6 @@
   #c.drag{cursor:grabbing;}
   .ui{position:fixed;left:26px;top:22px;pointer-events:none;transition:opacity .35s;}
   .ui h1{margin:0;font-size:20px;font-weight:700;letter-spacing:2px;color:#EAF3FF;}
-  .ui p{margin:6px 0 0;font-size:13px;color:#8FB0D8;letter-spacing:.5px;}
   .btns{position:fixed;right:22px;top:22px;display:flex;gap:10px;}
   .btns button{
     font:inherit;font-size:13px;padding:8px 14px;border-radius:10px;cursor:pointer;
@@ -22,11 +21,6 @@
     backdrop-filter:blur(6px);transition:.15s;
   }
   .btns button:hover{background:rgba(34,58,92,.9);border-color:rgba(140,190,255,.6);}
-  .hint{
-    position:fixed;left:50%;bottom:20px;transform:translateX(-50%);
-    font-size:12.5px;color:rgba(180,205,235,.55);letter-spacing:1px;white-space:nowrap;
-    pointer-events:none;transition:opacity .4s;
-  }
   #loading{
     position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
     background:#03060c;color:#7FA5CC;font-size:13px;letter-spacing:4px;z-index:9;transition:opacity .6s;
@@ -35,9 +29,8 @@
     background:#4a90d9;animation:blink 1s infinite;}
   @keyframes blink{0%,100%{opacity:.25}50%{opacity:1}}
   @media (max-width:640px){
-    .ui{left:14px;top:14px;} .ui h1{font-size:16px;} .ui p{font-size:11.5px;}
+    .ui{left:14px;top:14px;} .ui h1{font-size:16px;}
     .btns{right:12px;top:12px;} .btns button{font-size:12px;padding:6px 10px;}
-    .hint{font-size:11px;}
   }
 </style>
 </head>
@@ -46,15 +39,12 @@
 
 <div class="ui" id="ui">
   <h1>地球 · 昼夜</h1>
-  <p>昼与夜在画面中间相接　·　左侧白天　·　右侧黑夜</p>
 </div>
 
 <div class="btns">
-  <button id="reset" type="button">复位视角</button>
-  <button id="toggle" type="button">隐藏文字</button>
+  <button id="reset" type="button">点击复位</button>
 </div>
 
-<div class="hint" id="hint">拖动旋转　·　滚轮缩放　·　双击复位</div>
 <div id="loading"><i></i>正在生成地球…</div>
 
 <script>console.warn('Scripts "build/three.js" and "build/three.min.js" are deprecated with r150+, and will be removed with r160. Please use ES Modules or alternatives: https://threejs.org/docs/index.html#manual/en/introduction/Installation'),
@@ -301,14 +291,6 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   }
   canvas.addEventListener('dblclick', reset);
   document.getElementById('reset').addEventListener('click', reset);
-
-  var uiHidden = false;
-  document.getElementById('toggle').addEventListener('click', function () {
-    uiHidden = !uiHidden;
-    document.getElementById('ui').style.opacity = uiHidden ? '0' : '1';
-    document.getElementById('hint').style.opacity = uiHidden ? '0' : '1';
-    this.textContent = uiHidden ? '显示文字' : '隐藏文字';
-  });
 
   /* ---------------- 纹理 ---------------- */
   var loader = new THREE.TextureLoader();
