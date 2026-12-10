@@ -553,6 +553,18 @@
     });
   });
 
+  /* 辨光课件第 4 页（mini）里的页内「提交任务」按钮：
+     只接受 task1 自己的 iframe 发来的消息，其余来源或非辨光环节一律忽略；
+     进 submitTask 后仍走 group/started/view/paused/locked/busy 的原有检查，重复消息不会重复提交。 */
+  window.addEventListener('message', function (e) {
+    var d = e.data;
+    if (!d || d.type !== 'task1-submit') return;
+    var f = frameOf('task1');
+    if (!f || e.source !== f.contentWindow) return;
+    if (view !== 'task1') return;
+    submitTask('task1');
+  });
+
   /* ============================================================
      六、轮询课堂状态（老师切任务 / 暂停 / 继续 / 下课 都靠它）
      ============================================================ */

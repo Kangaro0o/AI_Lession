@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
 <title>造光</title>
 <style>
   *{box-sizing:border-box;margin:0;padding:0;}
@@ -11,65 +12,247 @@
     overflow:hidden; background:#FFF8F0; color:#2B2B2B;
     font-family:"PingFang SC","Microsoft YaHei","Hiragino Sans GB",system-ui,sans-serif;
   }
-  /* 画面尺寸单位：下面所有字号、间距都跟着课件区域的大小等比缩放 */
+  /* 画面尺寸单位：字号、间距跟着课件区域等比缩放 */
   .stage{width:100%;height:100%;container-type:size;}
-  .sheet{
-    height:100%; display:flex; flex-direction:column;
-    padding:4.2cqh 3.2cqw 4.6cqh;
-  }
+  .sheet{height:100%; display:flex; flex-direction:column; padding:3.6cqh 2.8cqw 3cqh;}
 
-  /* 材料 */
+  /* 材料行（文案保持原样） */
   .mat{
-    flex:0 0 auto; align-self:center; max-width:94%;
-    margin:0 0 2.8cqh; padding:1.3cqh 2.6cqw;
+    flex:0 0 auto; align-self:center; max-width:96%;
+    margin:0 0 1.8cqh; padding:1.1cqh 2.4cqw;
     background:#fff; color:#2B2B2B; text-align:center;
     border:1px solid #F0DFD0; border-radius:999px;
     box-shadow:0 4px 14px rgba(80,50,30,.10);
-    font-size:min(3.9cqh, 2.2cqw); font-weight:700; line-height:1.45;
+    font-size:min(3.4cqh, 2cqw); font-weight:700; line-height:1.4;
   }
 
-  /* 左图 右步骤 */
-  .body{flex:1 1 auto; min-height:0; display:flex; gap:2.6cqw;}
-  .left{flex:0 0 42%; min-width:0; display:flex; flex-direction:column; gap:1.7cqh;}
-  .pic{
-    flex:1 1 auto; min-height:0; display:flex; align-items:center; justify-content:center;
-    background:#fff; border:1px solid #F0DFD0; border-radius:1.8cqh; overflow:hidden; padding:1cqh;
+  /* 主体：左互动台 + 右参考图/状态/重置 */
+  .board{flex:1 1 auto; min-height:0; display:flex; gap:2cqw;}
+  .lab{flex:1 1 auto; min-width:0; min-height:0; display:flex; flex-direction:column; gap:1.2cqh; position:relative;}
+
+  .sand{
+    flex:1 1 auto; min-height:0; position:relative; overflow:hidden;
+    border-radius:2.2cqh; border:1px solid #DFBE8E;
+    background-color:#F0D2A4;
+    background-image:
+      radial-gradient(circle at 20% 30%, rgba(255,255,255,.38) 0 1.6px, transparent 2.2px),
+      radial-gradient(circle at 70% 60%, rgba(120,80,40,.13) 0 1.3px, transparent 1.9px),
+      radial-gradient(circle at 45% 85%, rgba(255,255,255,.22) 0 1.8px, transparent 2.4px);
+    background-size:19px 19px, 13px 13px, 23px 23px;
+    box-shadow:inset 0 3px 14px rgba(120,80,40,.18), inset 0 -6px 18px rgba(120,80,40,.10);
   }
-  .pic img{max-width:100%; max-height:100%; object-fit:contain; display:block; border-radius:1cqh;}
-  .warn{
-    flex:0 0 auto; align-self:center; max-width:100%;
-    padding:1.15cqh 2.2cqw; border-radius:999px;
-    background:#D93B30; color:#fff; white-space:nowrap;
-    font-size:min(3.9cqh, 2.15cqw); font-weight:800;
+  .sand::before{
+    content:""; position:absolute; inset:0; pointer-events:none;
+    background:linear-gradient(180deg,rgba(255,255,255,.16),transparent 35%);
+  }
+  .sand.lit::after{
+    content:""; position:absolute; inset:0; pointer-events:none;
+    background:radial-gradient(circle at 57% 52%, rgba(255,176,64,.34), transparent 46%);
+  }
+  .sandLabel,.trayLabel{
+    position:absolute; font-size:clamp(10px,1.6cqh,13px); letter-spacing:.12em;
+    color:rgba(122,74,18,.55); pointer-events:none; user-select:none;
+  }
+  .sandLabel{left:10px; top:8px;}
+  .trayLabel{left:auto; right:10px; top:6px; z-index:6; background:rgba(255,255,255,.86);
+    padding:1px 5px; border-radius:5px;}
+
+  /* 电源位 */
+  .slot{
+    position:absolute; left:14%; top:50%; transform:translate(-50%,-50%);
+    width:16%; height:30%; min-width:86px; min-height:64px;
+    border:2px dashed rgba(122,74,18,.42); border-radius:14px;
+    display:flex; align-items:flex-end; justify-content:center; padding-bottom:4px;
+    color:rgba(122,74,18,.62); font-size:clamp(10px,1.6cqh,13px); font-weight:700;
+    pointer-events:none;
+  }
+
+  /* + / − 接线柱 */
+  .terminals{display:none; position:absolute; inset:0; pointer-events:none;}
+  .terminals.show{display:block;}
+  .terminal{
+    position:absolute; width:34px; height:34px; border-radius:50%;
+    display:flex; align-items:center; justify-content:center;
+    font-size:20px; font-weight:800; color:#fff;
+    border:2px solid rgba(0,0,0,.28); box-shadow:0 3px 8px rgba(80,40,10,.3);
+  }
+  .terminal.plus{left:25%; top:41%; transform:translate(-50%,-50%); background:#D9452F;}
+  .terminal.minus{left:25%; top:59%; transform:translate(-50%,-50%); background:#33302E;}
+
+  .wireAnchor{position:absolute; left:57%; top:52%; width:2px; height:2px;}
+
+  /* 导线（鳄鱼夹到钢丝两端的弧线） */
+  .cables{position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:1;}
+
+  /* 材料区 */
+  .tray{
+    flex:0 0 24%; min-height:112px; max-height:190px; position:relative;
+    background:#fff; border:1px solid #F0DFD0; border-radius:1.8cqh;
+    box-shadow:0 4px 14px rgba(80,50,30,.07);
+  }
+
+  /* 可拖材料层：铺满互动台，材料绝对定位 */
+  .pieces{position:absolute; inset:0; pointer-events:none; z-index:5;}
+  .piece{
+    position:absolute; transform:translate(-50%,-50%);
+    pointer-events:auto; touch-action:none; cursor:grab;
+    user-select:none; -webkit-user-select:none;
+    transition:filter .15s ease;
+  }
+  .piece.drag{z-index:30; cursor:grabbing; filter:drop-shadow(0 10px 12px rgba(80,40,10,.28));}
+  .tag{
+    position:absolute; left:50%; bottom:-15px; transform:translateX(-50%);
+    font-size:10px; line-height:1.2; color:#7A4A12; white-space:nowrap;
+    background:rgba(255,255,255,.88); border-radius:5px; padding:0 4px;
+    pointer-events:none;
+  }
+
+  /* 电池 */
+  .battery{width:56px; height:46px; display:flex; align-items:center; justify-content:center;}
+  .battery .cap{width:7px; height:11px; border-radius:2px; background:#7A4A12; margin-right:-3px; z-index:1;}
+  .battery .body{
+    width:42px; height:24px; border-radius:6px; border:2px solid #7A4A12;
+    background:linear-gradient(180deg,#FFD66E,#E9A93C);
+    box-shadow:inset 0 2px 0 rgba(255,255,255,.45);
+  }
+  .battery.attached .body{box-shadow:inset 0 2px 0 rgba(255,255,255,.45), 0 0 0 2px rgba(255,214,110,.55);}
+  .battery.attached .tag{display:none;}
+  /* 装进电池盒后立在盒子上沿，避免盖住盒心（拖盒子时不会误抓电池） */
+  .battery.attached{transform:translate(-50%, calc(-50% - 38px));}
+
+  /* 电池盒 */
+  .box{width:80px; height:58px; display:flex; align-items:center; justify-content:center;}
+  .box .body{
+    width:72px; height:46px; border-radius:9px; position:relative;
+    background:#fff; border:2px solid #B98A54;
+    box-shadow:inset 0 -4px 0 rgba(185,138,84,.14);
+    display:flex; align-items:center; justify-content:center;
+  }
+  .box .pm{font-size:13px; font-weight:800; color:#B4461F; letter-spacing:4px;}
+  .box.filled .body{background:#FFF3D6;}
+  .box.powered .body{border-color:#D9532B; box-shadow:0 0 0 3px rgba(217,83,43,.22);}
+  .box.powered .tag{display:none;}
+
+  /* 细钢丝 */
+  .wire{width:98px; height:46px;}
+  .wire .wireLine{
+    position:absolute; left:3px; right:3px; top:50%; height:9px; transform:translateY(-50%);
+    border-radius:5px; border:1px solid #8A755C;
+    background:linear-gradient(90deg,#C7B299,#9C8870,#C7B299);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.4);
+  }
+  .wire.in-sand{width:clamp(140px, 30%, 420px);}
+  .wire.in-sand .wireLine{height:11px;}
+  .wire .wireEndpoint{display:none; position:absolute; top:50%; width:11px; height:11px; border-radius:50%;
+    transform:translate(-50%,-50%); background:#6B5B49; border:2px solid #EFE2C8; z-index:2;}
+  .wire .wireEndpoint.left{left:1px;}
+  .wire .wireEndpoint.right{left:calc(100% - 1px);}
+  .wire.in-sand .wireEndpoint{display:block;}
+  .wire .halo{
+    position:absolute; inset:-22px -6px; border-radius:50%; opacity:0; pointer-events:none;
+    background:radial-gradient(ellipse at center,rgba(255,170,70,.55),transparent 66%);
+    transition:opacity .25s ease;
+  }
+  .wire.lit .halo{opacity:1;}
+  .wire.lit .wireLine{
+    border-color:#FFB347;
+    background:linear-gradient(90deg,#FF7A1A,#FFD27A,#FFF8E1,#FFD27A,#FF7A1A);
+    box-shadow:0 0 16px #FFB347, 0 0 38px rgba(255,140,40,.85);
+    animation:heat 1.3s ease-in-out infinite;
+  }
+  @keyframes heat{0%,100%{filter:brightness(1);}50%{filter:brightness(1.35);}}
+  @media (prefers-reduced-motion: reduce){ .wire.lit .wireLine{animation:none;} }
+
+  /* 鳄鱼夹 */
+  .clip{width:54px; height:48px; display:flex; align-items:center; justify-content:center;}
+  .clip .clipBody{position:relative; width:32px; height:18px; border-radius:5px 11px 11px 5px; border:2px solid #8E1B1B;}
+  .clip .clipBody::before{content:""; position:absolute; left:-12px; top:4px; width:13px; height:3px; border-radius:2px; background:#8C8C8C; transform:rotate(16deg); box-shadow:0 7px 0 #8C8C8C;}
+  .clip .clipBody::after{content:""; position:absolute; right:-11px; top:50%; width:12px; height:4px; border-radius:2px; background:currentColor; transform:translateY(-50%);}
+  .clip.red{color:#C62828;}
+  .clip.red .clipBody{background:linear-gradient(180deg,#FF6B5E,#C62828);}
+  .clip.black{color:#1C1C1C;}
+  .clip.black .clipBody{background:linear-gradient(180deg,#555,#1C1C1C); border-color:#000;}
+  .clip.attached .clipBody{box-shadow:0 0 0 2px rgba(255,255,255,.8), 0 0 0 4px rgba(217,83,43,.25);}
+
+  /* 右侧参考图 / 状态 / 重置 */
+  .side{flex:0 0 20%; min-width:0; display:flex; flex-direction:column; justify-content:flex-start; gap:1.2cqh; min-height:0;}
+  .pic{
+    flex:0 0 auto; width:100%; display:flex; align-items:center; justify-content:center;
+    background:#fff; border:1px solid #F0DFD0; border-radius:1.6cqh; overflow:hidden; padding:6px;
+  }
+  .pic img{max-width:100%; max-height:26cqh; width:auto; height:auto; object-fit:contain; display:block; border-radius:8px;}
+  .status{
+    flex:0 0 auto; padding:10px 12px; border-radius:14px;
+    background:#fff; border:1px solid #F0DFD0; color:#7A4A12;
+    font-size:clamp(12px,1.9cqh,16px); font-weight:700; line-height:1.45;
+    box-shadow:0 4px 14px rgba(80,50,30,.08);
+  }
+  .status.ok{background:#FFF3D6; color:#B4461F;}
+  #resetBtn{
+    flex:0 0 auto; height:44px; border-radius:999px; cursor:pointer;
+    border:1px solid #E2C9B0; background:#fff; color:#7A4A12;
+    font:800 15px/1 "PingFang SC","Microsoft YaHei",sans-serif;
+    box-shadow:0 4px 12px rgba(80,50,30,.08);
+  }
+  #resetBtn:hover{background:#FFF1E4;}
+
+  /* 右上角灯泡（放在批注工具条下方，避免遮挡） */
+  #prepBtn{
+    position:fixed; right:14px; top:72px; z-index:40;
+    width:50px; height:50px; padding:0; border-radius:50%; cursor:pointer;
+    display:inline-flex; align-items:center; justify-content:center; font-size:24px; line-height:1;
+    color:#7A4A12; background:rgba(255,255,255,.72);
+    border:1px solid rgba(122,74,18,.28);
+    -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.8), 0 8px 22px rgba(80,50,20,.18);
+    transition:background .15s ease, transform .15s ease;
+  }
+  #prepBtn:hover{background:rgba(255,255,255,.92); transform:scale(1.06);}
+  #prepBtn.on{background:#FFF3D6; border-color:rgba(217,83,43,.45); box-shadow:0 0 0 3px rgba(217,83,43,.14), 0 8px 22px rgba(80,50,20,.18);}
+
+  /* 活动准备面板 */
+  .prepcard{
+    position:fixed; left:50%; top:50%; transform:translate(-50%,-50%) scale(.98);
+    z-index:80; display:none; width:min(760px,92vw); max-height:84vh; overflow:auto;
+    padding:clamp(18px,3.6vmin,34px) clamp(18px,4vw,40px);
+    border-radius:24px;
+    background:linear-gradient(180deg,rgba(255,255,255,.97),rgba(255,248,240,.97));
+    border:1px solid rgba(122,74,18,.22);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.9), 0 30px 80px rgba(80,40,10,.30);
+    cursor:pointer;
+  }
+  .prepcard.show{display:block; animation:prepIn .18s ease;}
+  @keyframes prepIn{from{opacity:0; transform:translate(-50%,-50%) scale(.96);} to{opacity:1; transform:translate(-50%,-50%) scale(1);}}
+  .prepH{font-size:clamp(20px,4vmin,30px); font-weight:800; color:#B4461F; letter-spacing:.1em; margin-bottom:clamp(10px,2vmin,18px);}
+  .prepcard ol{list-style:none; display:flex; flex-direction:column; gap:clamp(8px,1.6vmin,14px);}
+  .prepcard li{display:flex; gap:.5em; font-size:clamp(14px,2.9vmin,20px); line-height:1.6; color:#333;}
+  .prepcard li b{flex:0 0 auto; color:#D9532B; font-weight:800;}
+  .prepWarn{
+    display:inline-block; margin-top:clamp(12px,2.4vmin,22px);
+    padding:clamp(8px,1.4vmin,12px) clamp(14px,2.6vmin,24px);
+    border-radius:999px; background:#D93B30; color:#fff;
+    font-size:clamp(14px,2.9vmin,20px); font-weight:800;
     box-shadow:0 6px 18px rgba(217,59,48,.32);
   }
-  .warn i{font-style:normal; margin-right:.45em;}
+  .prepWarn i{font-style:normal; margin-right:.4em;}
 
-  /* 活动准备 */
-  .steps{
-    flex:1 1 auto; min-width:0; align-self:center;
-    display:flex; flex-direction:column; gap:1.5cqh;
-    font-size:min(3.9cqh, 2.25cqw); line-height:1.58; color:#333;
+  /* 竖屏（平板 / 手机）：互动台在上，参考图 + 状态 + 重置收成一行 */
+  @media (max-width:900px){
+    .sheet{padding:2.4cqh 3.4cqw 2.2cqh;}
+    .mat{padding:1.2cqh 3.2cqw; margin-bottom:1.2cqh; font-size:clamp(12px,3.5cqw,15px); text-align:left; border-radius:14px;}
+    .board{flex-direction:column; gap:1.1cqh;}
+    .side{flex:0 0 auto; flex-direction:row; align-items:center; gap:8px;}
+    .pic{flex:0 0 84px; width:84px; height:54px; padding:3px; border-radius:12px;}
+    .pic img{max-height:100%; width:100%;}
+    .status{flex:1 1 auto; padding:8px 10px; font-size:clamp(12px,3.3cqw,14px);}
+    #resetBtn{height:44px; padding:0 16px; font-size:14px;}
+    #prepBtn{right:10px; top:92px; width:46px; height:46px; font-size:22px;}
+    .tray{flex-basis:38%; min-height:250px; padding-top:20px;}
   }
-  .steps .lh{font-weight:800; font-size:1.1em; margin-bottom:.2cqh;}
-  .steps ol{list-style:none; display:flex; flex-direction:column; gap:1.5cqh;}
-  .steps li{display:flex; gap:.5em; text-align:justify;}
-  .steps li b{flex:0 0 auto; color:#D9532B; font-weight:800;}
-
-  /* 竖屏（平板）：上下排列 —— 材料 → 图片 → 注意 → 活动准备 */
-  @container (aspect-ratio < 1.15){
-    .sheet{padding:3cqh 4.5cqw;}
-    .mat{
-      margin:0 0 2.2cqh; padding:1.5cqh 3.6cqw; border-radius:2cqh;
-      font-size:clamp(15px, 4.4cqw, 21px); text-align:left;
-    }
-    .body{flex-direction:column; gap:1.8cqh;}
-    .left{flex:0 0 auto;}
-    .pic{flex:0 1 auto; min-height:0; padding:1.2cqh;}
-    .pic img{max-height:38cqh;}
-    .warn{margin-top:1.8cqh; padding:1.5cqh 4.2cqw; font-size:clamp(15px, 4.4cqw, 21px);}
-    .steps{align-self:stretch; gap:1.3cqh; font-size:clamp(15px, 4.4cqw, 21px);}
-    .steps ol{gap:1.3cqh;}
+  @media (max-width:560px){
+    .tray{flex-basis:40%; min-height:258px; padding-top:22px;}
+    .slot{min-width:70px; height:26%;}
+    .terminal{width:30px; height:30px; font-size:18px;}
   }
 </style>
 </head>
@@ -79,35 +262,513 @@
 
     <div class="mat"><span>材料：</span>两根带导线的鳄鱼夹、一小截细钢丝、三个电池盒及电池、沙盘</div>
 
-    <div class="body">
-      <div class="left">
-        <figure class="pic"><img src="task3_setup.jpg" alt="自制钢丝光源的实验装置：细钢丝、带导线的鳄鱼夹、沙盘、电池盒"></figure>
-        <div class="warn"><i>⚠</i>通电时千万不要触摸钢丝！</div>
-      </div>
+    <div class="board">
+      <section class="lab" id="lab" aria-label="通电点亮钢丝实验台">
+        <div class="sand" id="sand" data-role="sand">
+          <span class="sandLabel">沙盘</span>
+          <div class="slot" id="powerSlot" data-role="power-slot" data-anchor="slot"><span>电源位</span></div>
+          <div class="terminals" id="terminals">
+            <div class="terminal plus" data-role="terminal" data-anchor="plus">+</div>
+            <div class="terminal minus" data-role="terminal" data-anchor="minus">−</div>
+          </div>
+          <div class="wireAnchor" data-anchor="wire"></div>
+          <svg class="cables" id="cables" aria-hidden="true"></svg>
+        </div>
 
-      <section class="steps">
-        <div class="lh">活动准备：</div>
-        <ol><li><b>1.</b><span>准备一根细钢丝，把两根带导线的鳄鱼夹一端分别夹在细钢丝的两头。</span></li>
-          <li><b>2.</b><span>把鳄鱼夹立在沙盘中。</span></li>
-          <li><b>3.</b><span>组装好电池盒，两根带导线的鳄鱼夹另一端接电池组正极和负极。</span></li>
-          <li><b>4.</b><span>小组观察现象。1分钟后立马把电池盒上的鳄鱼夹取下。完成记录单填写。</span></li></ol>
+        <div class="tray" id="tray" data-role="tray"><span class="trayLabel">材料区</span></div>
+
+        <div class="pieces" id="pieces">
+          <div class="piece box" data-role="box" data-box="b1" aria-label="电池盒 1"><span class="body"><span class="pm">+ −</span></span><span class="tag">电池盒</span></div>
+          <div class="piece box" data-role="box" data-box="b2" aria-label="电池盒 2"><span class="body"><span class="pm">+ −</span></span><span class="tag">电池盒</span></div>
+          <div class="piece box" data-role="box" data-box="b3" aria-label="电池盒 3"><span class="body"><span class="pm">+ −</span></span><span class="tag">电池盒</span></div>
+
+          <div class="piece battery" data-role="battery" data-battery="p1" aria-label="电池 1"><i class="cap"></i><span class="body"></span><span class="tag">电池</span></div>
+          <div class="piece battery" data-role="battery" data-battery="p2" aria-label="电池 2"><i class="cap"></i><span class="body"></span><span class="tag">电池</span></div>
+          <div class="piece battery" data-role="battery" data-battery="p3" aria-label="电池 3"><i class="cap"></i><span class="body"></span><span class="tag">电池</span></div>
+
+          <div class="piece wire" id="wire" data-role="wire" aria-label="细钢丝">
+            <span class="wireLine"></span>
+            <span class="wireEndpoint left" data-anchor="wire-left"></span>
+            <span class="wireEndpoint right" data-anchor="wire-right"></span>
+            <span class="halo"></span>
+            <span class="tag">细钢丝</span>
+          </div>
+
+          <div class="piece clip red" data-role="clip" data-clip="red" aria-label="红色鳄鱼夹"><span class="clipBody"></span><span class="tag">红夹</span></div>
+          <div class="piece clip black" data-role="clip" data-clip="black" aria-label="黑色鳄鱼夹"><span class="clipBody"></span><span class="tag">黑夹</span></div>
+        </div>
       </section>
+
+      <aside class="side">
+        <figure class="pic"><img src="task3_setup.jpg" alt="自制钢丝光源的实验装置：细钢丝、带导线的鳄鱼夹、沙盘、电池盒"></figure>
+        <div class="status" id="status">把电池拖进电池盒，装好电池</div>
+        <button type="button" id="resetBtn">重置</button>
+      </aside>
     </div>
 
   </main>
+
+  <button type="button" id="prepBtn" aria-label="活动准备" aria-expanded="false">💡</button>
+
+  <div class="prepcard" id="prepCard" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="prepH">活动准备：</div>
+    <ol>
+      <li><b>1.</b><span>准备一根细钢丝，把两根带导线的鳄鱼夹一端分别夹在细钢丝的两头。</span></li>
+      <li><b>2.</b><span>把鳄鱼夹立在沙盘中。</span></li>
+      <li><b>3.</b><span>组装好电池盒，两根带导线的鳄鱼夹另一端接电池组正极和负极。</span></li>
+      <li><b>4.</b><span>小组观察现象。1分钟后立马把电池盒上的鳄鱼夹取下。完成记录单填写。</span></li>
+    </ol>
+    <div class="prepWarn"><i>⚠</i>通电时千万不要触摸钢丝！</div>
+  </div>
 </div>
 
 <script>
-  /* 学生端 / 教师端会来问课件是否就绪。造光是活动指导页，没有要在平板上提交的答案。 */
+(function () {
+  'use strict';
+
+  var lab = document.getElementById('lab');
+  var sand = document.getElementById('sand');
+  var tray = document.getElementById('tray');
+  var slotEl = document.getElementById('powerSlot');
+  var terminalsEl = document.getElementById('terminals');
+  var plusEl = terminalsEl.querySelector('[data-anchor="plus"]');
+  var minusEl = terminalsEl.querySelector('[data-anchor="minus"]');
+  var wireAnchorEl = document.querySelector('[data-anchor="wire"]');
+  var cablesEl = document.getElementById('cables');
+  var statusEl = document.getElementById('status');
+  var prepBtn = document.getElementById('prepBtn');
+  var prepCard = document.getElementById('prepCard');
+  var resetBtn = document.getElementById('resetBtn');
+  var SVGNS = 'http://www.w3.org/2000/svg';
+
+  var boxes = Array.prototype.map.call(document.querySelectorAll('[data-role="box"]'), function (el) {
+    return { id: el.getAttribute('data-box'), el: el, x: 0.2, y: 0.3, battery: null, powered: false };
+  });
+  var batteries = Array.prototype.map.call(document.querySelectorAll('[data-role="battery"]'), function (el) {
+    return { id: el.getAttribute('data-battery'), el: el, x: 0.2, y: 0.3, box: null };
+  });
+  var wire = { el: document.getElementById('wire'), x: 0.5, y: 0.3, inSand: false };
+  var clips = {
+    red: { el: document.querySelector('[data-clip="red"]'), x: 0.6, y: 0.3, at: null },
+    black: { el: document.querySelector('[data-clip="black"]'), x: 0.7, y: 0.3, at: null }
+  };
+  var lit = false;
+
+  function round4(v) { return Math.round(v * 10000) / 10000; }
+  function clamp01(v) { return Math.max(0.02, Math.min(0.98, v)); }
+  function boxById(id) { for (var i = 0; i < boxes.length; i++) if (boxes[i].id === id) return boxes[i]; return null; }
+  function batteryById(id) { for (var i = 0; i < batteries.length; i++) if (batteries[i].id === id) return batteries[i]; return null; }
+  function poweredBox() { for (var i = 0; i < boxes.length; i++) if (boxes[i].powered) return boxes[i]; return null; }
+
+  function setPos(p, x, y) {
+    p.x = clamp01(x); p.y = clamp01(y);
+    p.el.style.left = (p.x * 100) + '%';
+    p.el.style.top = (p.y * 100) + '%';
+  }
+  function labRect() { return lab.getBoundingClientRect(); }
+  function normPoint(clientX, clientY) {
+    var r = labRect();
+    return { x: (clientX - r.left) / r.width, y: (clientY - r.top) / r.height };
+  }
+  function centerPx(el) {
+    var r = el.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }
+  function normCenter(el) {
+    var c = centerPx(el), r = labRect();
+    return { x: (c.x - r.left) / r.width, y: (c.y - r.top) / r.height };
+  }
+  function relCenter(el, ref) {
+    var c = centerPx(el), r = ref.getBoundingClientRect();
+    return { x: c.x - r.left, y: c.y - r.top };
+  }
+  function dist(a, b) { var dx = a.x - b.x, dy = a.y - b.y; return Math.sqrt(dx * dx + dy * dy); }
+  function snapR() { var r = sand.getBoundingClientRect(); return Math.max(54, Math.min(r.width, r.height) * 0.16); }
+
+  /* ---------- 拖拽 ---------- */
+  function bindPiece(p, kind) {
+    var el = p.el, dragging = false;
+    el.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      e.preventDefault();
+      dragging = true;
+      el.classList.add('drag');
+      try { el.setPointerCapture(e.pointerId); } catch (err) {}
+      // 拿起来的瞬间断开原有连接：电路立即断开
+      if (kind === 'box') {
+        p.powered = false;
+        clips.red.at = null; clips.black.at = null;
+      } else if (kind === 'battery') {
+        if (p.box) { var ob = boxById(p.box); if (ob) ob.battery = null; }
+        p.box = null;
+      } else if (kind === 'wire') {
+        p.inSand = false;
+      } else if (kind === 'clip') {
+        p.at = null;
+      }
+      recompute();
+    });
+    el.addEventListener('pointermove', function (e) {
+      if (!dragging) return;
+      var n = normPoint(e.clientX, e.clientY);
+      setPos(p, n.x, n.y);
+      if (kind === 'box') syncBatteryOf(p);
+      render();
+    });
+    function end(e) {
+      if (!dragging) return;
+      dragging = false;
+      el.classList.remove('drag');
+      try { el.releasePointerCapture(e.pointerId); } catch (err) {}
+      if (kind === 'battery') dropBattery(p);
+      else if (kind === 'box') dropBox(p);
+      else if (kind === 'wire') dropWire(p);
+      else if (kind === 'clip') dropClip(p);
+      settle();
+    }
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', function () {
+      if (!dragging) return;
+      dragging = false;
+      el.classList.remove('drag');
+      settle();
+    });
+  }
+
+  function dropBattery(b) {
+    var best = null, bd = Infinity, r = snapR() * 1.1;
+    boxes.forEach(function (box) {
+      if (box.battery && box.battery !== b.id) return;
+      var d = dist(centerPx(b.el), centerPx(box.el));
+      if (d < bd && d <= r) { bd = d; best = box; }
+    });
+    if (best) {
+      if (b.box && b.box !== best.id) { var old = boxById(b.box); if (old) old.battery = null; }
+      b.box = best.id;
+      best.battery = b.id;
+      setPos(b, best.x, best.y);
+    }
+  }
+
+  function dropBox(box) {
+    var d = dist(centerPx(box.el), centerPx(slotEl));
+    if (box.battery && d <= snapR() * 1.15) {
+      boxes.forEach(function (o) { if (o !== box) o.powered = false; });
+      box.powered = true;
+      var sp = normCenter(slotEl);
+      setPos(box, sp.x, sp.y);
+      syncBatteryOf(box);
+    } else {
+      box.powered = false;
+    }
+  }
+
+  function dropWire(w) {
+    var d = dist(centerPx(w.el), centerPx(wireAnchorEl));
+    w.inSand = d <= snapR() * 1.15;
+    if (w.inSand) {
+      var p = normCenter(wireAnchorEl);
+      setPos(w, p.x, p.y);
+    }
+  }
+
+  function dropClip(c) {
+    var pb = poweredBox();
+    if (!pb || !pb.battery) return;
+    var target = c === clips.red ? plusEl : minusEl;
+    if (dist(centerPx(c.el), centerPx(target)) <= snapR() * 1.15) {
+      c.at = c === clips.red ? 'plus' : 'minus';
+      var p = normCenter(target);
+      setPos(c, p.x, p.y);
+    }
+  }
+
+  /* 电池跟着电池盒走（盒动、电池叠在盒上） */
+  function syncBatteryOf(box) {
+    batteries.forEach(function (b) {
+      if (b.box === box.id) setPos(b, box.x, box.y);
+    });
+  }
+
+  /* 把已吸附的材料对齐到锚点，并算出亮灭 */
+  function settle() {
+    boxes.forEach(function (b) {
+      if (b.powered) {
+        var sp = normCenter(slotEl); setPos(b, sp.x, sp.y);
+        syncBatteryOf(b);
+      }
+    });
+    // 先按通电状态显示 +/− 接线柱，否则 plusEl/minusEl 还是 display:none，
+    // getBoundingClientRect 全为 0，会把夹子吸到左上角。
+    terminalsEl.classList.toggle('show', !!poweredBox());
+    if (wire.inSand) { var wp = normCenter(wireAnchorEl); setPos(wire, wp.x, wp.y); }
+    if (clips.red.at) { var rp = normCenter(plusEl); setPos(clips.red, rp.x, rp.y); }
+    if (clips.black.at) { var mp = normCenter(minusEl); setPos(clips.black, mp.x, mp.y); }
+    recompute();
+  }
+
+  function recompute() {
+    var pb = poweredBox();
+    // 没有通电的电池盒时，夹子不能挂在接线柱上
+    if (!pb || !pb.battery) { clips.red.at = null; clips.black.at = null; }
+    if (clips.red.at && clips.red.at !== 'plus') clips.red.at = null;
+    if (clips.black.at && clips.black.at !== 'minus') clips.black.at = null;
+    lit = !!(pb && pb.battery && wire.inSand &&
+      clips.red.at === 'plus' && clips.black.at === 'minus');
+    render();
+  }
+
+  function statusText() {
+    var pb = poweredBox();
+    if (lit) return '电路接通，钢丝亮了！';
+    var anyBattery = false;
+    boxes.forEach(function (b) { if (b.battery) anyBattery = true; });
+    if (!anyBattery) return '把电池拖进电池盒，装好电池';
+    if (!pb || !pb.battery) return '把装好电池的电池盒拖到沙盘左侧的电源位';
+    if (!wire.inSand) return '把细钢丝放进沙盘中央';
+    if (clips.red.at !== 'plus') return '把红色鳄鱼夹接到 + 接线位';
+    if (clips.black.at !== 'minus') return '把黑色鳄鱼夹接到 − 接线位';
+    return '检查连接，让电路接通';
+  }
+
+  function render() {
+    boxes.forEach(function (b) {
+      b.el.classList.toggle('powered', !!b.powered);
+      b.el.classList.toggle('filled', !!b.battery);
+    });
+    batteries.forEach(function (b) { b.el.classList.toggle('attached', !!b.box); });
+    wire.el.classList.toggle('in-sand', wire.inSand);
+    wire.el.classList.toggle('lit', lit);
+    sand.classList.toggle('lit', lit);
+    terminalsEl.classList.toggle('show', !!poweredBox());
+    clips.red.el.classList.toggle('attached', clips.red.at === 'plus');
+    clips.black.el.classList.toggle('attached', clips.black.at === 'minus');
+    statusEl.textContent = statusText();
+    statusEl.classList.toggle('ok', lit);
+    drawCables();
+  }
+
+  function drawCables() {
+    var sr = sand.getBoundingClientRect();
+    cablesEl.setAttribute('viewBox', '0 0 ' + Math.max(1, sr.width) + ' ' + Math.max(1, sr.height));
+    while (cablesEl.firstChild) cablesEl.removeChild(cablesEl.firstChild);
+    if (!wire.inSand) return;
+    var leftEnd = relCenter(wire.el.querySelector('[data-anchor="wire-left"]'), sand);
+    var rightEnd = relCenter(wire.el.querySelector('[data-anchor="wire-right"]'), sand);
+    if (clips.red.at === 'plus') addCable(relCenter(plusEl, sand), leftEnd, '#D9452F', sr);
+    if (clips.black.at === 'minus') addCable(relCenter(minusEl, sand), rightEnd, '#262321', sr);
+  }
+
+  function addCable(a, b, color, sr) {
+    var mx = (a.x + b.x) / 2;
+    var sag = Math.max(22, sr.height * 0.12);
+    var my = Math.max(a.y, b.y) + sag;
+    var path = document.createElementNS(SVGNS, 'path');
+    path.setAttribute('d', 'M' + a.x + ',' + a.y + ' Q' + mx + ',' + my + ' ' + b.x + ',' + b.y);
+    path.setAttribute('fill', 'none');
+    path.setAttribute('stroke', color);
+    path.setAttribute('stroke-width', '6');
+    path.setAttribute('stroke-linecap', 'round');
+    path.setAttribute('opacity', '.92');
+    cablesEl.appendChild(path);
+    // 沙土盖住导线中段，做出“埋在沙里”的感觉
+    var qx = (a.x + 2 * mx + b.x) / 4;
+    var qy = (a.y + 2 * my + b.y) / 4;
+    var mound = document.createElementNS(SVGNS, 'ellipse');
+    mound.setAttribute('cx', qx);
+    mound.setAttribute('cy', qy - 2);
+    mound.setAttribute('rx', Math.max(18, sr.width * 0.026));
+    mound.setAttribute('ry', Math.max(7, sr.height * 0.016));
+    mound.setAttribute('fill', '#EBCB9A');
+    mound.setAttribute('opacity', '.95');
+    cablesEl.appendChild(mound);
+  }
+
+  /* ---------- 初始位置：材料区里按行排开 ---------- */
+  function initialLayout() {
+    var lr = lab.getBoundingClientRect(), tr = tray.getBoundingClientRect();
+    var tw = tr.width, th = tr.height, tx = tr.left - lr.left, ty = tr.top - lr.top;
+    var order = boxes.slice().concat(batteries.slice(), [wire], [clips.red, clips.black]);
+    var n = order.length;
+    var cols, rows;
+    if (lr.width < 560) { cols = 3; rows = 3; }
+    else if (lr.width < 980) { cols = 5; rows = 2; }
+    else { cols = 9; rows = 1; }
+    var placed = 0;
+    var padX = rows > 1 ? 10 : 6;
+    var padTop = rows === 3 ? 20 : 8;
+    var padBottom = 8;
+    var availW = tw - padX * 2, availH = th - padTop - padBottom;
+    for (var r = 0; r < rows; r++) {
+      var inRow = Math.min(cols, n - placed);
+      if (inRow <= 0) break;
+      for (var c = 0; c < inRow; c++) {
+        var p = order[placed];
+        var x = tx + padX + availW * ((c + 0.5) / inRow);
+        var y = ty + padTop + availH * ((r + 0.5) / rows);
+        setPos(p, x / lr.width, y / lr.height);
+        placed++;
+      }
+    }
+  }
+
+  function resetAll() {
+    boxes.forEach(function (b) { b.battery = null; b.powered = false; });
+    batteries.forEach(function (b) { b.box = null; });
+    wire.inSand = false;
+    clips.red.at = null; clips.black.at = null;
+    lit = false;
+    initialLayout();
+    render();
+  }
+
+  /* ---------- 活动准备 ---------- */
+  function setPrep(open) {
+    prepCard.classList.toggle('show', open);
+    prepCard.setAttribute('aria-hidden', open ? 'false' : 'true');
+    prepBtn.classList.toggle('on', open);
+    prepBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+  prepBtn.addEventListener('click', function (e) {
+    e.stopPropagation();
+    setPrep(!prepCard.classList.contains('show'));
+  });
+  prepCard.addEventListener('click', function () { setPrep(false); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setPrep(false); });
+
+  resetBtn.addEventListener('click', function () { resetAll(); });
+
+  window.addEventListener('resize', function () { settle(); });
+
+  /* ---------- __APP__ ---------- */
+  function getAnswer() {
+    var pb = poweredBox();
+    return {
+      lab: {
+        lit: lit,
+        powered: !!pb,
+        poweredBox: pb ? pb.id : null,
+        wire: wire.inSand,
+        clips: { red: clips.red.at, black: clips.black.at },
+        batteries: batteries.map(function (b) { return { id: b.id, box: b.box }; }),
+        boxes: boxes.map(function (b) { return { id: b.id, powered: !!b.powered, battery: b.battery }; })
+      }
+    };
+  }
+
+  function getLayout() {
+    return {
+      v: 1,
+      pieces: {
+        wire: { x: round4(wire.x), y: round4(wire.y), inSand: wire.inSand },
+        boxes: boxes.map(function (b) {
+          return { id: b.id, x: round4(b.x), y: round4(b.y), powered: !!b.powered, battery: b.battery };
+        }),
+        batteries: batteries.map(function (b) {
+          return { id: b.id, x: round4(b.x), y: round4(b.y), box: b.box };
+        }),
+        clips: {
+          red: { x: round4(clips.red.x), y: round4(clips.red.y), at: clips.red.at },
+          black: { x: round4(clips.black.x), y: round4(clips.black.y), at: clips.black.at }
+        }
+      }
+    };
+  }
+
+  function num(v, d) { return (typeof v === 'number' && isFinite(v)) ? v : d; }
+
+  function applyLayout(l) {
+    // 空对象、null、非对象或没有 pieces 的旧数据 → 回到初始态
+    if (!l || typeof l !== 'object' || !l.pieces || typeof l.pieces !== 'object') { resetAll(); return; }
+    var p = l.pieces;
+    if (p.wire) {
+      setPos(wire, num(p.wire.x, wire.x), num(p.wire.y, wire.y));
+      wire.inSand = !!p.wire.inSand;
+    }
+    boxes.forEach(function (b) { b.battery = null; b.powered = false; });
+    batteries.forEach(function (b) { b.box = null; });
+    if (Array.isArray(p.boxes)) {
+      p.boxes.forEach(function (it) {
+        var b = it && boxById(it.id); if (!b) return;
+        if (it.x != null) setPos(b, num(it.x, b.x), num(it.y, b.y));
+        b.powered = !!it.powered;
+      });
+    }
+    if (Array.isArray(p.batteries)) {
+      p.batteries.forEach(function (it) {
+        var bat = it && batteryById(it.id); if (!bat) return;
+        if (it.x != null) setPos(bat, num(it.x, bat.x), num(it.y, bat.y));
+        var box = it.box ? boxById(it.box) : null;
+        if (box) { bat.box = box.id; box.battery = bat.id; }
+      });
+    }
+    // 兼容只记录了 boxes[].battery 的布局
+    boxes.forEach(function (b) {
+      if (!b.battery) return;
+      var bat = batteryById(b.battery);
+      if (bat) { bat.box = b.id; } else { b.battery = null; }
+    });
+    if (p.clips) {
+      if (p.clips.red) {
+        clips.red.at = p.clips.red.at === 'plus' ? 'plus' : null;
+        setPos(clips.red, num(p.clips.red.x, clips.red.x), num(p.clips.red.y, clips.red.y));
+      }
+      if (p.clips.black) {
+        clips.black.at = p.clips.black.at === 'minus' ? 'minus' : null;
+        setPos(clips.black, num(p.clips.black.x, clips.black.x), num(p.clips.black.y, clips.black.y));
+      }
+    }
+    settle();
+  }
+
+  function snapshot() {
+    try {
+      var cv = document.createElement('canvas');
+      cv.width = 1280; cv.height = 720;
+      var ctx = cv.getContext('2d');
+      var g = ctx.createLinearGradient(0, 0, 0, 720);
+      g.addColorStop(0, '#FFF8F0'); g.addColorStop(1, '#F7E7D2');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, 1280, 720);
+      ctx.fillStyle = '#2B2B2B';
+      ctx.font = 'bold 46px "Microsoft YaHei","PingFang SC",sans-serif';
+      ctx.textBaseline = 'top';
+      ctx.fillText('造光 · 给钢丝通电', 64, 54);
+      ctx.fillStyle = '#B4461F'; ctx.fillRect(64, 116, 96, 6);
+      var pb = poweredBox();
+      var filled = 0;
+      boxes.forEach(function (b) { if (b.battery) filled++; });
+      var lines = [
+        '状态：' + statusText(),
+        '电池：' + filled + ' / 3 已装入电池盒',
+        '电源位：' + (pb ? (pb.id + (pb.battery ? '（已装电池）' : '（无电池）')) : '空'),
+        '钢丝：' + (wire.inSand ? '已放入沙盘' : '未放入'),
+        '鳄鱼夹：红=' + (clips.red.at || '未接') + '，黑=' + (clips.black.at || '未接'),
+        '点亮：' + (lit ? '是' : '否')
+      ];
+      ctx.font = '28px "Microsoft YaHei","PingFang SC",sans-serif';
+      ctx.fillStyle = '#5A4026';
+      lines.forEach(function (t, i) { ctx.fillText(t, 64, 190 + i * 52); });
+      return cv.toDataURL('image/jpeg', 0.82);
+    } catch (e) { return ''; }
+  }
+
+  boxes.forEach(function (b) { bindPiece(b, 'box'); });
+  batteries.forEach(function (b) { bindPiece(b, 'battery'); });
+  bindPiece(wire, 'wire');
+  bindPiece(clips.red, 'clip');
+  bindPiece(clips.black, 'clip');
+
+  resetAll();
+
   window.__APP__ = {
     ready: true,
-    snapshot: function () { return ''; },
-    getAnswer: function () { return null; },
-    getLayout: function () { return {}; },
-    applyLayout: function () {},
-    reset: function () {}
+    snapshot: snapshot,
+    getAnswer: getAnswer,
+    getLayout: getLayout,
+    applyLayout: applyLayout,
+    reset: resetAll
   };
+})();
 </script>
 </body>
-</html>
 </html>

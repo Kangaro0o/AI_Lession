@@ -82,15 +82,6 @@ body.student{height:100%;display:flex;flex-direction:column;overflow:hidden;}
   position:relative;z-index:20;
   min-height:64px;
 }
-.brand{
-  font-size:22px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;color:var(--ink);
-  display:flex;align-items:center;gap:9px;
-}
-.brand::before{
-  content:"";width:10px;height:10px;border-radius:50%;
-  background:radial-gradient(circle at 35% 35%,#fff,#9fc4ff 55%,#5b8dff);
-  box-shadow:0 0 14px rgba(140,180,255,.75);
-}
 .topbar .tabs{display:flex;align-items:center;gap:4px;min-width:0;overflow:hidden;margin-left:4px;
   padding:4px;border-radius:999px;background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.08);}
 .tab{
@@ -277,15 +268,6 @@ body.teacher{
   backdrop-filter:blur(28px) saturate(160%);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.26),0 22px 54px rgba(0,0,0,.58);
 }
-.t-head .t-title{
-  font-size:24px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;
-  display:flex;align-items:center;gap:10px;
-}
-.t-head .t-title::before{
-  content:"";width:11px;height:11px;border-radius:50%;
-  background:radial-gradient(circle at 35% 35%,#fff,#a9c9ff 52%,#5b8dff);
-  box-shadow:0 0 16px rgba(150,190,255,.85);
-}
 .t-head .t-live{
   font-size:18px;color:var(--sub);white-space:nowrap;
   display:flex;align-items:center;gap:8px;
@@ -386,16 +368,16 @@ body.teacher{
 
 /* 光源的概念：居中玻璃面板，点一下收起 */
 .concept-card{
-  position:fixed;left:50%;top:50%;transform:translate(-50%,-50%) scale(.98);
+  position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);
   z-index:92;display:none;
-  padding:38px 64px;border-radius:28px;max-width:min(1000px,86vw);
+  padding:clamp(26px,4.2vmin,52px) clamp(36px,6vmin,86px);border-radius:28px;width:min(1200px,90vw);max-width:min(1200px,90vw);
   background:linear-gradient(180deg,rgba(32,35,42,.88),rgba(10,12,16,.90));
   color:var(--ink);border:1px solid var(--line-strong);
   -webkit-backdrop-filter:blur(30px) saturate(150%);
   backdrop-filter:blur(30px) saturate(150%);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 32px 90px rgba(0,0,0,.70),
              0 0 90px rgba(138,180,255,.14);
-  font-size:30px;font-weight:700;line-height:1.55;text-align:center;
+  font-size:clamp(32px,4.6vmin,60px);font-weight:700;line-height:1.55;text-align:center;
   letter-spacing:.01em;cursor:pointer;
 }
 .concept-card.show{display:block;animation:conceptIn .18s var(--ease);}
@@ -963,11 +945,9 @@ body.hide-ans .ans{display:none;}
   .topbar .tab-lock{display:none;}
   .tab{font-size:14px;height:32px;padding:0 11px;}
   .wrap{padding:10px 10px 12px;}
-  .brand{font-size:20px;}
 }
 @media (max-width:640px){
   .topbar{padding:9px 12px;gap:8px;min-height:58px;}
-  .brand{font-size:18px;}
   .topbar .tabs{gap:2px;padding:3px;}
   .tab{font-size:13px;height:30px;padding:0 8px;}
   .group-pick{font-size:14px;gap:6px;}
@@ -989,8 +969,6 @@ body.hide-ans .ans{display:none;}
   .net-bar{font-size:15px;padding:9px 18px;max-width:calc(100vw - 24px);}
 }
 @media (max-width:430px){
-  .brand{font-size:17px;}
-  .brand::before{width:8px;height:8px;}
   .tab-lock{display:none;}
   .tab{font-size:12px;height:28px;padding:0 6px;}
   .group-pick{font-size:13px;}

@@ -10,8 +10,6 @@
 <body class="student">
 
 <div class="topbar">
-  <div class="brand">光源</div>
-
   <!-- 这排只表示“现在做的是第几题”，由老师在大屏上切换，学生点不动 -->
   <div class="tabs" id="taskTabs">
     <span class="tab-lock">🔒 任务由老师切换</span>
@@ -110,9 +108,9 @@
 <script src="assets/student.js?v=1"></script>
 <script>
 /* task1-hint-by-page */
-// 辨光：平板上的提示语只在这一环节的第 3 页（给光源分分类）显示，第 1、2 页不显示
+// 辨光：平板上的提示语只在协议第 4 页（给光源分分类）显示，第 1、2、3 页不显示
 (function () {
-  function fit(n) { var h = document.getElementById('hint1'); if (h) h.style.display = (n === 3) ? '' : 'none'; }
+  function fit(n) { var h = document.getElementById('hint1'); if (h) h.style.display = (n === 4) ? '' : 'none'; }
   window.addEventListener('message', function (e) { var d = e.data; if (d && d.type === 'task1-page') fit(d.page); });
   fit(2);
 })();

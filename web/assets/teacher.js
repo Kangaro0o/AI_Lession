@@ -74,6 +74,8 @@
   function showTask(task) {
     if (TASKS.indexOf(task) < 0) return;
     S.view = task;
+    // 离开辨光时收起概念卡，避免跨任务残留
+    if (task !== 'task1') hideConcept();
     // 辨光：进入时默认在第 1 页（教师演示），顶部的「已提交 N 组」到第 2 页（学生分类）才显示
     if (task === 'task1') {
       var sec1t = $('#sec1');
@@ -116,7 +118,7 @@
     if (!h2c || $('#conceptBtn')) return;
     var btn = document.createElement('button');
     btn.type = 'button'; btn.id = 'conceptBtn'; btn.className = 'concept-btn';
-    btn.title = '光源的概念'; btn.setAttribute('aria-label', '光源的概念');
+    btn.setAttribute('aria-label', '灯泡');
     btn.textContent = '💡';
     h2c.appendChild(btn);
 
@@ -146,6 +148,7 @@
 
   function showIntro() {
     S.view = null;
+    hideConcept();
     document.body.classList.remove('home');
     clearPicked();
     TASKS.forEach(function (t) {
@@ -190,6 +193,7 @@
 
   function showHome() {
     S.view = null;
+    hideConcept();
     clearPicked();
     document.body.classList.add('home');
     TASKS.forEach(function (t) {
@@ -794,7 +798,7 @@
   window.__T = S;   // 调试用
 
   /* 辨光（task1）内页切换：第 2 页、第 3 页是学生分类，顶部引导句跟着换；回第 1 页恢复 */
-  var T1_H2 = { 1: '怎么让字亮起来？', 2: '按照你的理解，来给这些发光的物体分分类', 3: '给光源分分类：哪些是自然光源，哪些是人造光源？' };
+  var T1_H2 = { 1: '任务一：让字亮起来', 2: '任务二：给发光的物体分类', 3: '思考：观察两幅图，它们的光源是什么，有什么特点？', 4: '任务三：给光源分分类' };
   window.addEventListener('message', function (ev) {
     var d = ev.data;
     if (!d || d.type !== 'task1-page' || !T1_H2[d.page]) return;
