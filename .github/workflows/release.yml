@@ -1,0 +1,93 @@
+name: Release
+
+"on":
+  push:
+    tags:
+      - '**'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build and release
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test ./...
+
+      - name: Build darwin binaries
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          export CGO_ENABLED=0
+          LDFLAGS="-s -w"
+          GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags "$LDFLAGS" -o dist/classroom-darwin-arm64 ./cmd/classroom
+          GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags "$LDFLAGS" -o dist/classroom-darwin-amd64 ./cmd/classroom
+          lipo -create dist/classroom-darwin-arm64 dist/classroom-darwin-amd64 -output dist/classroom-macos-universal
+          chmod +x dist/classroom-macos-universal
+
+      - name: Build windows binary
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          export CGO_ENABLED=0
+          LDFLAGS="-s -w"
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "$LDFLAGS" -o dist/classroom-windows-amd64.exe ./cmd/classroom
+
+      - name: Package
+        run: |
+          set -euo pipefail
+          rm -f dist/classroom-windows-amd64.zip dist/classroom-macos-universal.zip
+          zip -j dist/classroom-windows-amd64.zip dist/classroom-windows-amd64.exe
+          zip -j dist/classroom-macos-universal.zip dist/classroom-macos-universal
+          unzip -l dist/classroom-windows-amd64.zip
+          unzip -l dist/classroom-macos-universal.zip
+
+      - name: Create or update release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
+            -f tag_name="$TAG" --jq .body > "$RUNNER_TEMP/changelog.md"
+          {
+            cat "$RUNNER_TEMP/changelog.md"
+            echo
+            cat <<'NOTES'
+          ## 下载与使用
+
+          - `classroom-windows-amd64.zip`：适用于 Windows（64 位）。解压后双击 `classroom-windows-amd64.exe` 即可运行，无需安装 Go、Python、数据库或任何运行库。Windows 版未签名，首次运行可能弹出“Windows 已保护你的电脑”（SmartScreen），点“更多信息”→“仍要运行”即可。首次运行时请在防火墙提示中选择允许（专用网络）。
+          - `classroom-macos-universal.zip`：适用于 macOS（Intel 与 Apple 芯片通用）。解压后直接运行 `classroom-macos-universal`，无需安装 Go、Python、数据库或任何运行库。macOS 版未签名，首次运行请右键点击并选择“打开”，或执行 `xattr -d com.apple.quarantine classroom-macos-universal`；若解压后没有执行权限，执行 `chmod +x classroom-macos-universal`（只是补充权限位，不是安装依赖）。
+          NOTES
+          } > "$RUNNER_TEMP/release-notes.md"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" \
+              --title "$TAG" \
+              --notes-file "$RUNNER_TEMP/release-notes.md"
+            gh release upload "$TAG" \
+              dist/classroom-windows-amd64.zip \
+              dist/classroom-macos-universal.zip \
+              --clobber
+          else
+            gh release create "$TAG" \
+              dist/classroom-windows-amd64.zip \
+              dist/classroom-macos-universal.zip \
+              --title "$TAG" \
+              --notes-file "$RUNNER_TEMP/release-notes.md"
+          fi
