@@ -15,7 +15,8 @@
     erase: false,
     strokes: [],
     cur: null,
-    castTimer: null
+    castTimer: null,
+    t1Page: 1        // 辨光 iframe 当前协议页号（1–4），标题行灯泡据此切换行为
   };
 
   function post(url, body) {
@@ -77,8 +78,9 @@
     // 离开辨光时收起概念卡，避免跨任务残留
     if (task !== 'task1') hideConcept();
     // 辨光：进入时默认在第 1 页（教师演示），顶部的「已提交 N 组」到第 2 页（学生分类）才显示；
-    // 概念按钮/概念卡只在第 2、4 页显示（t1-concept）
+    // 标题行灯泡在第 2、3、4 页显示（t1-concept），第 3 页控制思考页文本框
     if (task === 'task1') {
+      S.t1Page = 1;
       var sec1t = $('#sec1');
       if (sec1t) {
         sec1t.classList.remove('t1-p2');
@@ -110,8 +112,11 @@
     post('/api/view', { view: task });
   }
 
-  /* ---------------- 辨光第 2 页：标题行右端的 💡，点一下在屏幕中间显示光源的概念 ---------------- */
-  // 按钮上不放文字；只在分类页（第 2 页）显示。卡片放在辨光区里，离开辨光或翻回第 1 页就自动不显示。
+  /* ---------------- 辨光第 2/3/4 页：标题行右端的 💡 ----------------
+     第 2、4 页点一下在屏幕中间显示「光源的概念」；
+     第 3 页（思考页）点一下开/收 iframe 内的「都会发热，需要能量」文本框，
+     按钮位置与第 2/4 页完全相同（同一个 #conceptBtn，同一标题行）。
+     卡片放在辨光区里，离开辨光或翻回第 1 页就自动不显示。 */
   function hideConcept() {
     var card = $('#conceptCard'), btn = $('#conceptBtn');
     if (card) card.classList.remove('show');
@@ -133,6 +138,15 @@
     sec1c.appendChild(card);               // 放在辨光区里：离开辨光或翻回第 1 页就自动不显示
 
     btn.addEventListener('click', function () {
+      if (S.t1Page === 3) {
+        // 思考页：灯泡只管 iframe 内的文本框，按钮高亮跟随文本框开合
+        withApp('task1', function (a) {
+          if (!a.toggleThinkCard) return;
+          var open = a.toggleThinkCard();
+          btn.classList.toggle('on', !!open);
+        });
+        return;
+      }
       var on = card.classList.toggle('show');
       btn.classList.toggle('on', on);
     });
@@ -284,17 +298,26 @@
       showLayout(task, S.picked[0], rec);
     } else if (S.picked.length > 1) {
       hideBanner(task);
-      withApp(task, function (a) { if (a.reset) a.reset(); });
+      leaveReview(task);
       showShots(task);
     } else {
       closePop();
       hideBanner(task);
-      withApp(task, function (a) { if (a.reset) a.reset(); });
+      leaveReview(task);
     }
   }
 
+  /* 退出 iframe 回放态：辨光用 exitReview（清摆法、保留当前页），其余任务沿用 reset */
+  function leaveReview(task) {
+    withApp(task, function (a) {
+      if (a.exitReview) a.exitReview();
+      else if (a.reset) a.reset();
+    });
+  }
+
   function showLayout(task, g, rec) {
-    withApp(task, function (a) { if (a.applyLayout) a.applyLayout(rec.layout || {}); });
+    // 第二个参数 true = 单组回放态：任务二 iframe 内隐藏池图区、两个分类框占满
+    withApp(task, function (a) { if (a.applyLayout) a.applyLayout(rec.layout || {}, true); });
     var b = $('#ansBanner' + task.slice(4));
     if (b) {
       var t = $('#ansTxt' + task.slice(4));
@@ -345,6 +368,11 @@
 
   function clearPicked() {
     S.picked = [];
+    // 辨光 iframe 已加载时退出回放态；appOf 不会为此加载未进入的任务
+    var a1 = appOf('task1');
+    if (a1 && a1.exitReview) {
+      try { a1.exitReview(); } catch (e) {}
+    }
     closePop();
     var bar = $('#savesBar');
     if (bar) { bar.classList.remove('show'); bar.innerHTML = ''; }
@@ -358,11 +386,12 @@
     var box = $('#groupPopBody');
     var pop = $('#groupPop');
     if (!box || !pop) return;
+    var groups = S.picked.slice().sort(function (a, b) { return a - b; });
     $('#groupPopTitle').textContent = '已选 ' + S.picked.length + ' 组 · ' + TNAME[task] + '（看提交时的画面）';
     box.innerHTML = '';
     var grid = document.createElement('div');
     grid.className = 'shot-grid';
-    S.picked.slice().sort(function (a, b) { return a - b; }).forEach(function (g) {
+    groups.forEach(function (g) {
       var cell = document.createElement('div');
       cell.className = 'shot-cell';
       var b = document.createElement('b');
@@ -376,6 +405,119 @@
     });
     box.appendChild(grid);
     pop.classList.add('show');
+
+    // 辨光：顶部加逐图对比矩阵（图片名称/缩略图由 iframe 的 __APP__.getCatalog() 提供）
+    if (task === 'task1') {
+      withApp(task, function (a) {
+        if (!a.getCatalog) return;
+        if (S.view !== task || S.picked.length < 2) return;
+        var cat = a.getCatalog();
+        if (!cat) return;
+        var m = buildCompareMatrix(task, cat, groups);
+        if (m && box.firstChild) box.insertBefore(m, box.firstChild);
+        else if (m) box.appendChild(m);
+      });
+    }
+  }
+
+  /* 逐图对比矩阵：行 = 8 幅图，列 = 已选各组；同图跨组归类不一致的行红描边 + 分歧徽标 */
+  function buildCompareMatrix(task, cat, groups) {
+    var BLOCKS = [
+      { key: 'map', title: '是 / 不是光源', items: cat.p2 || [], label: function (v) {
+          return v === 'yes' ? '光源' : v === 'no' ? '不是光源' : '未分类';
+        } },
+      { key: 'map3', title: '自然光源 / 人造光源', items: cat.p4 || [], label: function (v) {
+          return v === 'nat' ? '自然光源' : v === 'man' ? '人造光源' : '未分类';
+        } }
+    ];
+    var recs = groups.map(function (g) { return subOf(task, g); });
+    var wrap = document.createElement('div');
+    wrap.className = 'cmp-matrix';
+    var cols = '190px repeat(' + groups.length + ',minmax(84px,1fr)) 76px';
+
+    BLOCKS.forEach(function (blk) {
+      var block = document.createElement('div');
+      block.className = 'cmp-block';
+      var t = document.createElement('div');
+      t.className = 'cmp-block-title';
+      t.textContent = blk.title;
+      block.appendChild(t);
+      var table = document.createElement('div');
+      table.className = 'cmp-table';
+
+      var head = document.createElement('div');
+      head.className = 'cmp-row head';
+      head.style.gridTemplateColumns = cols;
+      head.appendChild(cellDiv('cmp-pic', '图片'));
+      groups.forEach(function (g) { head.appendChild(cellDiv('', '第 ' + g + ' 组')); });
+      head.appendChild(cellDiv('cmp-flag', ''));
+      table.appendChild(head);
+
+      blk.items.forEach(function (item) {
+        var row = document.createElement('div');
+        row.className = 'cmp-row';
+        row.style.gridTemplateColumns = cols;
+
+        var pic = document.createElement('div');
+        pic.className = 'cmp-pic';
+        if (item.img) {
+          var im = document.createElement('img');
+          im.src = item.img; im.alt = item.nm || '';
+          pic.appendChild(im);
+        }
+        var nm = document.createElement('span');
+        nm.textContent = item.nm || item.id;
+        pic.appendChild(nm);
+        row.appendChild(pic);
+
+        var vals = [];
+        recs.forEach(function (rec) {
+          var layout = rec && rec.layout;
+          var dim = layout && layout[blk.key];
+          var c = document.createElement('div');
+          if (!dim || typeof dim !== 'object') {
+            c.className = 'cmp-cell na';
+            c.textContent = '未提交';
+          } else {
+            var v = dim[item.id];
+            if (v == null) {
+              c.className = 'cmp-cell na';
+              c.textContent = '未分类';
+            } else {
+              c.className = 'cmp-cell';
+              c.textContent = blk.label(v);
+              vals.push(String(v));
+            }
+          }
+          row.appendChild(c);
+        });
+
+        var distinct = {};
+        vals.forEach(function (v) { distinct[v] = 1; });
+        var diverge = Object.keys(distinct).length > 1;
+        var flag = cellDiv('cmp-flag', '');
+        if (diverge) {
+          row.classList.add('diverge');
+          var badge = document.createElement('span');
+          badge.className = 'cmp-badge';
+          badge.textContent = '分歧';
+          flag.appendChild(badge);
+        }
+        row.appendChild(flag);
+        table.appendChild(row);
+      });
+
+      block.appendChild(table);
+      wrap.appendChild(block);
+    });
+    return wrap;
+  }
+
+  function cellDiv(cls, txt) {
+    var d = document.createElement('div');
+    if (cls) d.className = cls;
+    if (txt) d.textContent = txt;
+    return d;
   }
 
   function closePop() {
@@ -807,12 +949,17 @@
   window.addEventListener('message', function (ev) {
     var d = ev.data;
     if (!d || d.type !== 'task1-page' || !T1_H2[d.page]) return;
+    var prevPage = S.t1Page;
+    S.t1Page = d.page;
     var sec1 = document.getElementById('sec1');       // 「已提交 N 组」徽标：第 2 页起显示
     if (sec1) {
       sec1.classList.toggle('t1-p2', d.page >= 2);
-      sec1.classList.toggle('t1-concept', d.page === 2 || d.page === 4);   // 概念按钮/概念卡：仅第 2、4 页
+      // 灯泡按钮：第 2、3、4 页都在标题行右端（第 3 页只管思考页文本框）
+      sec1.classList.toggle('t1-concept', d.page >= 2);
     }
-    if (d.page !== 2 && d.page !== 4) hideConcept();   // 第 1、3 页收起「光源的概念」并隐藏按钮
+    // 第 1、3 页收起「光源的概念」卡片；离开第 3 页时思考页文本框已由 iframe 收起，按钮高亮一并复位
+    if (d.page !== 2 && d.page !== 4) hideConcept();
+    else if (prevPage === 3) hideConcept();
     var h = document.querySelector('#sec1 h2');
     if (!h || !h.firstChild || h.firstChild.nodeType !== 3) return;
     h.firstChild.nodeValue = T1_H2[d.page];
