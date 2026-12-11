@@ -393,6 +393,92 @@ func TestGroupNormalizationAPI(t *testing.T) {
 	}
 }
 
+func TestPageAPI(t *testing.T) {
+	_, ts, _ := newTestServer(t)
+	postJSON(t, ts, "/api/start", map[string]any{"started": true})
+	postJSON(t, ts, "/api/view", map[string]any{"view": "task1"})
+
+	got := postJSON(t, ts, "/api/page", map[string]any{"page": 2})
+	if got["ok"] != true || got["page"].(float64) != 2 {
+		t.Fatalf("page 2: %v", got)
+	}
+	if _, ok := got["version"].(float64); !ok {
+		t.Fatalf("page response missing version: %v", got)
+	}
+	if st := getState(t, ts); st["taskPage"].(float64) != 2 {
+		t.Fatalf("state taskPage = %v", st["taskPage"])
+	}
+
+	// WebSocket snapshots and pushes use the same StateView.
+	wsURL := "ws" + strings.TrimPrefix(ts.URL, "http") + "/ws"
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	c, _, err := websocket.Dial(ctx, wsURL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close(websocket.StatusNormalClosure, "bye")
+	first := readWS(t, ctx, c)
+	if st := first["state"].(map[string]any); st["taskPage"].(float64) != 2 {
+		t.Fatalf("ws snapshot taskPage = %v", st["taskPage"])
+	}
+	if push := postJSON(t, ts, "/api/page", map[string]any{"page": 4}); push["ok"] != true {
+		t.Fatalf("page 4: %v", push)
+	}
+	pushed := readWS(t, ctx, c)
+	if st := pushed["state"].(map[string]any); st["taskPage"].(float64) != 4 {
+		t.Fatalf("ws push taskPage = %v", st["taskPage"])
+	}
+
+	// Invalid page values / bodies.
+	badBodies := []struct {
+		name string
+		body string
+	}{
+		{"zero", `{"page":0}`},
+		{"five", `{"page":5}`},
+		{"missing", `{}`},
+		{"fraction", `{"page":2.5}`},
+		{"string", `{"page":"2"}`},
+		{"bad json", `{`},
+	}
+	for _, tc := range badBodies {
+		resp, err := http.Post(ts.URL+"/api/page", "application/json", strings.NewReader(tc.body))
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		data, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Fatalf("%s: status %d body %s", tc.name, resp.StatusCode, data)
+		}
+		if tc.name != "bad json" && !strings.Contains(string(data), `"bad page"`) {
+			t.Fatalf("%s: error body %s", tc.name, data)
+		}
+	}
+
+	// Non-POST is rejected.
+	resp, err := http.Get(ts.URL + "/api/page")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusMethodNotAllowed {
+		t.Fatalf("GET /api/page status %d", resp.StatusCode)
+	}
+
+	// Re-clicking the current 任务二 tab must not reset the page.
+	postJSON(t, ts, "/api/view", map[string]any{"view": "task1"})
+	if st := getState(t, ts); st["taskPage"].(float64) != 4 {
+		t.Fatalf("repeat task1 view reset page: %v", st["taskPage"])
+	}
+	// Leaving task1 clears it.
+	postJSON(t, ts, "/api/view", map[string]any{"view": "task3"})
+	if st := getState(t, ts); st["taskPage"].(float64) != 0 {
+		t.Fatalf("leaving task1 did not clear page: %v", st["taskPage"])
+	}
+}
+
 func TestEmptyGroupSubmitAndSave(t *testing.T) {
 	_, ts, base := newTestServer(t)
 	postJSON(t, ts, "/api/start", map[string]any{"started": true})

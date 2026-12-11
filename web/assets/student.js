@@ -22,6 +22,8 @@
   var busy = { task1: false, task3: false, task4: false };     // 正在提交中
   var submittedAt = { task1: 0, task3: 0, task4: 0 };              // 本机提交成功的时间（防抖用）
   var appOk = { task1: false, task3: false, task4: false };    // 课件 iframe 的 __APP__ 是否已就绪
+  var taskPage = 0;                            // 服务端下发的辨光页码（0 = 未进入/未知）
+  var lastSentPage = 0;                        // 上一次下发给辨光 iframe 的页码
   var finishedShown = false;
   var LAST_SIG = '__init__';                   // 界面状态签名，变了才重绘
 
@@ -33,6 +35,13 @@
     if (!f) return null;
     try { return f.contentWindow ? f.contentWindow.__APP__ : null; } catch (e) { return null; }
   };
+
+  /* 各任务提示语的初始文案：老师重开时恢复成它（不引入新文案） */
+  var DEFAULT_HINT = {};
+  TASKS.forEach(function (t) {
+    var h = document.getElementById('hint' + num(t));
+    if (h) DEFAULT_HINT[t] = h.textContent;
+  });
 
   /* ============================================================
      一、组号：下拉 + 15 个组号按钮 + 这台平板的设备号
@@ -240,6 +249,9 @@
 
   /* 显示老师指定的那一题：只有这一题的 iframe 露出来 */
   function showTask(t) {
+    // 任务四（溯光）学生端不呈现：不切换 section、不加载 iframe、页签不点亮，
+    // 保持切到任务四之前的显示（上一任务视图或等待页）。
+    if (t === 'task4') return;
     hideWait();
     unloadIntro();
     $$('.tab').forEach(function (x) { x.classList.toggle('active', x.dataset.tab === t); });
@@ -285,6 +297,23 @@
     showTask(view);
   }
 
+  /* 辨光翻页同步：只有可看页 1/2/4 才下发；0/3 不下发（学生停留在当前页）。
+     iframe 还是 about:blank 时跳过，等它 load 后补发。 */
+  function taskPageVisible(p) { return p === 1 || p === 2 || p === 4; }
+
+  function pushTaskPage(force) {
+    if (view !== 'task1' || !taskPageVisible(taskPage)) return;
+    var f = frameOf('task1');
+    if (!f || !f.contentWindow) return;
+    var src = f.getAttribute('src') || '';
+    if (!src || src === 'about:blank') return;
+    if (!force && taskPage === lastSentPage) return;
+    try {
+      f.contentWindow.postMessage({ type: 'task1-page', page: taskPage }, '*');
+      lastSentPage = taskPage;
+    } catch (e) {}
+  }
+
   /* 老师在大屏上切换任务时：学生自己点不动顶栏，只能跟着走 */
   var tabBox = $('#taskTabs');
   if (tabBox) {
@@ -319,8 +348,13 @@
     var btn = btnOf(t);
     if (btn) {
       btn.disabled = true;
-      btn.classList.add('sent');
-      btn.textContent = '已上传大屏 ✅';
+      if (t === 'task1') {                     // 辨光没有真实上传：保持「提交任务」+ 禁用置灰，不加绿色 .sent
+        btn.classList.remove('sent');
+        btn.textContent = '提交任务';
+      } else {
+        btn.classList.add('sent');
+        btn.textContent = '已上传大屏 ✅';
+      }
     }
     var hint = document.getElementById('hint' + num(t));
     if (hint) hint.textContent = '本题已提交，老师的大屏上能看到你们组的答案了。';
@@ -339,7 +373,7 @@
       btn.textContent = '提交任务';
     }
     var hint = document.getElementById('hint' + num(t));
-    if (hint) hint.textContent = '老师重新开始了，这一题可以再做一次。';
+    if (hint) hint.textContent = DEFAULT_HINT[t] || '';   // 重开时恢复本题默认提示语
     updateButtons();
   }
 
@@ -402,9 +436,14 @@
   function restoreButton(t) {
     var btn = btnOf(t);
     if (!btn) return;
-    if (locked[t]) {                                        // 已提交：一直显示「已上传」
-      btn.classList.add('sent');
-      btn.textContent = '已上传大屏 ✅';
+    if (locked[t]) {                                        // 已提交：辨光保持「提交任务」置灰，其余显示「已上传」
+      if (t === 'task1') {
+        btn.classList.remove('sent');
+        btn.textContent = '提交任务';
+      } else {
+        btn.classList.add('sent');
+        btn.textContent = '已上传大屏 ✅';
+      }
       btn.disabled = true;
       return;
     }
@@ -532,13 +571,8 @@
 
   function onSubmitted(t, serverTime) {
     submittedAt[t] = Date.now();
-    var btn = btnOf(t);
-    if (btn) {
-      btn.textContent = '已上传大屏 ✅';
-      btn.classList.add('sent');
-    }
-    lockTask(t);
-    toast('已上传大屏 ✅', 'ok');
+    lockTask(t);                                             // 锁定 + 按钮态（task1 不加绿色 .sent）
+    if (t !== 'task1') toast('已上传大屏 ✅', 'ok');          // 辨光无真实上传，不弹该反馈
     pollState();                                             // 顺手把最新课堂状态拉一次
   }
 
@@ -621,6 +655,8 @@
     accepting = (st.accepting !== false);
     var v = (typeof st.view === 'string' && TASKS.indexOf(st.view) >= 0) ? st.view : '';
     view = started ? v : '';                                 // 没开始上课就当还没有任务
+    // 旧版服务端没有 taskPage 字段 → 按 0 处理，不报错；0/3 不下发
+    taskPage = (typeof st.taskPage === 'number') ? st.taskPage : 0;
 
     syncSubmissions(st);
     applyPause();
@@ -630,6 +666,7 @@
       LAST_SIG = sig;
       render();
     }
+    pushTaskPage(false);                                     // 页码变了 → 下发；0/3 或未加载则跳过
     updateButtons();
   }
 
@@ -785,6 +822,11 @@
   connectWS();
   updateButtons();
   watchApp();                                             // 盯着四个课件 iframe：就绪了才放开提交按钮
+  // 辨光 iframe 首次进入/刷新/重载后补发一次当前页（此时状态可能已到、消息早于文档就绪）
+  (function () {
+    var f = frameOf('task1');
+    if (f) f.addEventListener('load', function () { pushTaskPage(true); });
+  })();
   render();
 
   setStatus('请先选好你的组号');

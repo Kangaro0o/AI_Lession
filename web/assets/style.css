@@ -364,7 +364,7 @@ body.teacher{
   background:rgba(138,180,255,.22);border-color:rgba(138,180,255,.60);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.24),0 0 22px rgba(138,180,255,.34);
 }
-#sec1:not(.t1-p2) h2 .concept-btn{display:none;}
+#sec1:not(.t1-concept) h2 .concept-btn{display:none;}
 
 /* 光源的概念：居中玻璃面板，点一下收起 */
 .concept-card{
@@ -386,7 +386,7 @@ body.teacher{
   to{opacity:1;transform:translate(-50%,-50%) scale(1);}
 }
 .concept-card b{color:var(--accent);font-weight:900;}
-#sec1:not(.t1-p2) .concept-card{display:none !important;}
+#sec1:not(.t1-concept) .concept-card{display:none !important;}
 
 .t1stage{
   position:relative;width:100%;height:calc(100vh - 262px);min-height:400px;

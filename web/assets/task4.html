@@ -22,12 +22,42 @@ body{
   padding:3.6cqh 3cqw 3.8cqh; gap:2.4cqh;
 }
 
-/* 视频：片源是竖屏（9:16），高度撑满剩余空间，水平居中，宽度不超过画面 */
-.vid-wrap{flex:1 1 auto; min-height:0; width:100%; display:flex; justify-content:center;}
+/* 视频：片源是竖屏（9:16），高度撑满剩余空间，靠左放置，右侧留空 */
+.vid-wrap{position:relative; flex:1 1 auto; min-height:0; width:100%; display:flex; align-items:center; justify-content:flex-start;}
 video{
   display:block; height:100%; aspect-ratio:9/16; max-width:100%;
   background:#000; border-radius:1.6cqh; object-fit:contain;
   box-shadow:0 10px 30px rgba(0,0,0,.45), 0 0 0 1px rgba(110,160,230,.22);
+}
+
+/* 右上角灯泡：40px 玻璃圆钮，常显 */
+.top-bulb{
+  position:fixed; right:14px; top:14px; z-index:90;
+  width:40px; height:40px; padding:0; border-radius:50%; cursor:pointer;
+  display:inline-flex; align-items:center; justify-content:center; font-size:20px; line-height:1;
+  color:#EAF3FF; background:rgba(255,255,255,.08);
+  border:1px solid rgba(255,255,255,.32);
+  -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.28), 0 8px 22px rgba(0,0,0,.38);
+  transition:background .15s ease, transform .15s ease, box-shadow .18s ease;
+}
+.top-bulb:hover{background:rgba(255,255,255,.16); transform:scale(1.06);}
+.top-bulb:focus-visible{outline:2px solid rgba(138,180,255,.85); outline-offset:3px;}
+.top-bulb.on{background:rgba(138,180,255,.22); border-color:rgba(138,180,255,.6);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.24), 0 0 22px rgba(138,180,255,.34);}
+
+/* 右侧空区文字：在视频右缘到容器右缘之间居中，宽 ≤40vw */
+.quote-wrap{
+  position:absolute; top:0; bottom:0; right:0; left:0;
+  display:none; align-items:center; justify-content:center;
+  padding:0 1.5cqw; pointer-events:none;
+}
+.quote-wrap.show{display:flex;}
+.quote{
+  max-width:min(40vw,100%); cursor:pointer; pointer-events:auto;
+  color:#EAF3FF; font-size:clamp(20px,3.2vw,56px); font-weight:800;
+  line-height:1.5; text-align:center; letter-spacing:0;
+  text-shadow:0 8px 30px rgba(0,0,0,.55);
 }
 
 /* 视频下方居中的小灯泡：玻璃圆钮，常显，触控目标 ≥44px */
@@ -86,10 +116,14 @@ video{
 </style>
 </head>
 <body>
+<button type="button" class="top-bulb" id="topBulb" aria-label="灯泡" aria-expanded="false" aria-controls="quoteWrap">💡</button>
 <div class="stage">
   <main class="sheet">
     <div class="vid-wrap">
       <video id="vid" src="night.mp4" controls preload="auto" playsinline></video>
+      <div class="quote-wrap" id="quoteWrap" aria-hidden="true">
+        <span class="quote" id="quoteText" role="button" tabindex="0">发明不是灵光一现，而是材料筛选与反复迭代</span>
+      </div>
     </div>
     <div class="lamp-row">
       <button type="button" class="lamp" id="lampBtn" aria-label="灯泡" aria-expanded="false" aria-controls="ideaCard">💡</button>
@@ -127,6 +161,39 @@ video{
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && isOpen()) setOpen(false);
     });
+  })();
+
+  /* 右上角灯泡：右侧空区逐字展示。文字定位在视频右缘与容器右缘之间，不遮挡视频和下方灯泡。 */
+  (function () {
+    var bulb = document.getElementById('topBulb');
+    var wrap = document.getElementById('quoteWrap');
+    var quote = document.getElementById('quoteText');
+    var vid = document.getElementById('vid');
+
+    function positionQuote() {
+      var wr = wrap.parentNode.getBoundingClientRect();
+      var vr = vid.getBoundingClientRect();
+      var gap = Math.max(12, wr.width * 0.012);
+      wrap.style.left = Math.max(0, vr.right - wr.left + gap) + 'px';
+    }
+    function isOpen() { return wrap.classList.contains('show'); }
+    function setQuote(open) {
+      if (open) positionQuote();
+      wrap.classList.toggle('show', open);
+      bulb.classList.toggle('on', open);
+      wrap.setAttribute('aria-hidden', open ? 'false' : 'true');
+      bulb.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+    bulb.addEventListener('click', function () { setQuote(!isOpen()); });
+    quote.addEventListener('click', function () { setQuote(false); });
+    quote.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setQuote(false); }
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && isOpen()) setQuote(false);
+    });
+    window.addEventListener('resize', function () { if (isOpen()) positionQuote(); });
+    vid.addEventListener('loadedmetadata', function () { if (isOpen()) positionQuote(); });
   })();
 </script>
 </body>

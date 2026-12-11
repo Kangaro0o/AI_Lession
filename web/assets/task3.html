@@ -4,12 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
-<title>造光</title>
+<title>任务三 · 给钢丝通电</title>
 <style>
   *{box-sizing:border-box;margin:0;padding:0;}
   html,body{height:100%;}
   body{
-    overflow:hidden; background:#FFF8F0; color:#2B2B2B;
+    overflow:hidden; background:radial-gradient(120% 95% at 50% 0%, #16304d 0%, #0b1728 48%, #050a12 100%);
+    color:#E8F0FB;
     font-family:"PingFang SC","Microsoft YaHei","Hiragino Sans GB",system-ui,sans-serif;
   }
   /* 画面尺寸单位：字号、间距跟着课件区域等比缩放 */
@@ -20,9 +21,10 @@
   .mat{
     flex:0 0 auto; align-self:center; max-width:96%;
     margin:0 0 1.8cqh; padding:1.1cqh 2.4cqw;
-    background:#fff; color:#2B2B2B; text-align:center;
-    border:1px solid #F0DFD0; border-radius:999px;
-    box-shadow:0 4px 14px rgba(80,50,30,.10);
+    background:linear-gradient(180deg,rgba(23,39,62,.92),rgba(12,22,38,.92));
+    color:#E8F0FB; text-align:center;
+    border:1px solid rgba(110,160,230,.22); border-radius:999px;
+    box-shadow:0 10px 30px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.05);
     font-size:min(3.4cqh, 2cqw); font-weight:700; line-height:1.4;
   }
 
@@ -51,19 +53,20 @@
   }
   .sandLabel,.trayLabel{
     position:absolute; font-size:clamp(10px,1.6cqh,13px); letter-spacing:.12em;
-    color:rgba(122,74,18,.55); pointer-events:none; user-select:none;
+    color:#E6EFFA; background:rgba(8,14,24,.62); border-radius:5px; padding:1px 6px;
+    pointer-events:none; user-select:none;
   }
   .sandLabel{left:10px; top:8px;}
-  .trayLabel{left:auto; right:10px; top:6px; z-index:6; background:rgba(255,255,255,.86);
-    padding:1px 5px; border-radius:5px;}
+  .trayLabel{left:auto; right:10px; top:6px; z-index:6;}
 
   /* 电源位 */
   .slot{
     position:absolute; left:14%; top:50%; transform:translate(-50%,-50%);
     width:16%; height:30%; min-width:86px; min-height:64px;
-    border:2px dashed rgba(122,74,18,.42); border-radius:14px;
+    border:2px dashed rgba(138,180,255,.55); border-radius:14px;
+    background:rgba(6,10,18,.72);
     display:flex; align-items:flex-end; justify-content:center; padding-bottom:4px;
-    color:rgba(122,74,18,.62); font-size:clamp(10px,1.6cqh,13px); font-weight:700;
+    color:#DCE9F7; font-size:clamp(10px,1.6cqh,13px); font-weight:700;
     pointer-events:none;
   }
 
@@ -87,8 +90,9 @@
   /* 材料区 */
   .tray{
     flex:0 0 24%; min-height:112px; max-height:190px; position:relative;
-    background:#fff; border:1px solid #F0DFD0; border-radius:1.8cqh;
-    box-shadow:0 4px 14px rgba(80,50,30,.07);
+    background:linear-gradient(180deg,rgba(23,39,62,.92),rgba(12,22,38,.92));
+    border:1px solid rgba(110,160,230,.22); border-radius:1.8cqh;
+    box-shadow:0 10px 30px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.05);
   }
 
   /* 可拖材料层：铺满互动台，材料绝对定位 */
@@ -102,8 +106,9 @@
   .piece.drag{z-index:30; cursor:grabbing; filter:drop-shadow(0 10px 12px rgba(80,40,10,.28));}
   .tag{
     position:absolute; left:50%; bottom:-15px; transform:translateX(-50%);
-    font-size:10px; line-height:1.2; color:#7A4A12; white-space:nowrap;
-    background:rgba(255,255,255,.88); border-radius:5px; padding:0 4px;
+    font-size:10px; line-height:1.2; color:#E8F0FB; white-space:nowrap;
+    background:rgba(8,14,24,.82); border:1px solid rgba(138,180,255,.26);
+    border-radius:5px; padding:0 4px;
     pointer-events:none;
   }
 
@@ -124,13 +129,14 @@
   .box{width:80px; height:58px; display:flex; align-items:center; justify-content:center;}
   .box .body{
     width:72px; height:46px; border-radius:9px; position:relative;
-    background:#fff; border:2px solid #B98A54;
-    box-shadow:inset 0 -4px 0 rgba(185,138,84,.14);
+    background:linear-gradient(180deg,rgba(27,44,68,.95),rgba(14,25,42,.95));
+    border:2px solid #5C7FAE;
+    box-shadow:inset 0 -4px 0 rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.08);
     display:flex; align-items:center; justify-content:center;
   }
-  .box .pm{font-size:13px; font-weight:800; color:#B4461F; letter-spacing:4px;}
-  .box.filled .body{background:#FFF3D6;}
-  .box.powered .body{border-color:#D9532B; box-shadow:0 0 0 3px rgba(217,83,43,.22);}
+  .box .pm{font-size:13px; font-weight:800; color:#FFB08A; letter-spacing:4px;}
+  .box.filled .body{background:linear-gradient(180deg,rgba(84,60,26,.62),rgba(42,30,14,.66)); border-color:#B9834B;}
+  .box.powered .body{border-color:#E06A3A; box-shadow:inset 0 1px 0 rgba(255,255,255,.10), 0 0 0 3px rgba(224,106,58,.26);}
   .box.powered .tag{display:none;}
 
   /* 细钢丝 */
@@ -144,7 +150,7 @@
   .wire.in-sand{width:clamp(140px, 30%, 420px);}
   .wire.in-sand .wireLine{height:11px;}
   .wire .wireEndpoint{display:none; position:absolute; top:50%; width:11px; height:11px; border-radius:50%;
-    transform:translate(-50%,-50%); background:#6B5B49; border:2px solid #EFE2C8; z-index:2;}
+    transform:translate(-50%,-50%); background:#6B5B49; border:2px solid #B9CBE4; z-index:2;}
   .wire .wireEndpoint.left{left:1px;}
   .wire .wireEndpoint.right{left:calc(100% - 1px);}
   .wire.in-sand .wireEndpoint{display:block;}
@@ -178,37 +184,42 @@
   .side{flex:0 0 20%; min-width:0; display:flex; flex-direction:column; justify-content:flex-start; gap:1.2cqh; min-height:0;}
   .pic{
     flex:0 0 auto; width:100%; display:flex; align-items:center; justify-content:center;
-    background:#fff; border:1px solid #F0DFD0; border-radius:1.6cqh; overflow:hidden; padding:6px;
+    background:linear-gradient(180deg,rgba(23,39,62,.92),rgba(12,22,38,.92));
+    border:1px solid rgba(110,160,230,.22); border-radius:1.6cqh; overflow:hidden; padding:6px;
   }
   .pic img{max-width:100%; max-height:26cqh; width:auto; height:auto; object-fit:contain; display:block; border-radius:8px;}
   .status{
     flex:0 0 auto; padding:10px 12px; border-radius:14px;
-    background:#fff; border:1px solid #F0DFD0; color:#7A4A12;
+    background:linear-gradient(180deg,rgba(23,39,62,.94),rgba(12,22,38,.94));
+    border:1px solid rgba(110,160,230,.26); color:#CFE2F5;
     font-size:clamp(12px,1.9cqh,16px); font-weight:700; line-height:1.45;
-    box-shadow:0 4px 14px rgba(80,50,30,.08);
+    box-shadow:0 10px 24px rgba(0,0,0,.32), inset 0 1px 0 rgba(255,255,255,.06);
   }
-  .status.ok{background:#FFF3D6; color:#B4461F;}
+  .status.ok{background:linear-gradient(180deg,rgba(96,62,20,.72),rgba(48,32,12,.78)); border-color:rgba(255,196,110,.45); color:#FFD9A0;}
   #resetBtn{
     flex:0 0 auto; height:44px; border-radius:999px; cursor:pointer;
-    border:1px solid #E2C9B0; background:#fff; color:#7A4A12;
+    border:1px solid #2E4467; background:rgba(20,34,56,.9); color:#CFE2F5;
     font:800 15px/1 "PingFang SC","Microsoft YaHei",sans-serif;
-    box-shadow:0 4px 12px rgba(80,50,30,.08);
+    box-shadow:0 10px 24px rgba(0,0,0,.32), inset 0 1px 0 rgba(255,255,255,.06);
+    transition:background .15s ease, border-color .15s ease;
   }
-  #resetBtn:hover{background:#FFF1E4;}
+  #resetBtn:hover{background:rgba(34,54,84,.95); border-color:rgba(110,160,230,.45);}
+  #resetBtn:focus-visible{outline:2px solid rgba(138,180,255,.85); outline-offset:2px;}
 
   /* 右上角灯泡（放在批注工具条下方，避免遮挡） */
   #prepBtn{
     position:fixed; right:14px; top:72px; z-index:40;
     width:50px; height:50px; padding:0; border-radius:50%; cursor:pointer;
     display:inline-flex; align-items:center; justify-content:center; font-size:24px; line-height:1;
-    color:#7A4A12; background:rgba(255,255,255,.72);
-    border:1px solid rgba(122,74,18,.28);
+    color:#EAF3FF; background:rgba(255,255,255,.08);
+    border:1px solid rgba(255,255,255,.32);
     -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px);
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.8), 0 8px 22px rgba(80,50,20,.18);
-    transition:background .15s ease, transform .15s ease;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.28), 0 8px 22px rgba(0,0,0,.38);
+    transition:background .15s ease, transform .15s ease, box-shadow .18s ease;
   }
-  #prepBtn:hover{background:rgba(255,255,255,.92); transform:scale(1.06);}
-  #prepBtn.on{background:#FFF3D6; border-color:rgba(217,83,43,.45); box-shadow:0 0 0 3px rgba(217,83,43,.14), 0 8px 22px rgba(80,50,20,.18);}
+  #prepBtn:hover{background:rgba(255,255,255,.16); transform:scale(1.06);}
+  #prepBtn:focus-visible{outline:2px solid rgba(138,180,255,.85); outline-offset:3px;}
+  #prepBtn.on{background:rgba(138,180,255,.22); border-color:rgba(138,180,255,.6); box-shadow:inset 0 1px 0 rgba(255,255,255,.24), 0 0 22px rgba(138,180,255,.34);}
 
   /* 活动准备面板 */
   .prepcard{
@@ -216,17 +227,17 @@
     z-index:80; display:none; width:min(760px,92vw); max-height:84vh; overflow:auto;
     padding:clamp(18px,3.6vmin,34px) clamp(18px,4vw,40px);
     border-radius:24px;
-    background:linear-gradient(180deg,rgba(255,255,255,.97),rgba(255,248,240,.97));
-    border:1px solid rgba(122,74,18,.22);
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.9), 0 30px 80px rgba(80,40,10,.30);
+    background:linear-gradient(180deg,rgba(32,35,42,.92),rgba(10,12,16,.94));
+    border:1px solid rgba(255,255,255,.17);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.22), 0 32px 90px rgba(0,0,0,.70), 0 0 90px rgba(138,180,255,.14);
     cursor:pointer;
   }
   .prepcard.show{display:block; animation:prepIn .18s ease;}
   @keyframes prepIn{from{opacity:0; transform:translate(-50%,-50%) scale(.96);} to{opacity:1; transform:translate(-50%,-50%) scale(1);}}
-  .prepH{font-size:clamp(20px,4vmin,30px); font-weight:800; color:#B4461F; letter-spacing:.1em; margin-bottom:clamp(10px,2vmin,18px);}
+  .prepH{font-size:clamp(20px,4vmin,30px); font-weight:800; color:#FFD68C; letter-spacing:.1em; margin-bottom:clamp(10px,2vmin,18px);}
   .prepcard ol{list-style:none; display:flex; flex-direction:column; gap:clamp(8px,1.6vmin,14px);}
-  .prepcard li{display:flex; gap:.5em; font-size:clamp(14px,2.9vmin,20px); line-height:1.6; color:#333;}
-  .prepcard li b{flex:0 0 auto; color:#D9532B; font-weight:800;}
+  .prepcard li{display:flex; gap:.5em; font-size:clamp(14px,2.9vmin,20px); line-height:1.6; color:#DCE7F5;}
+  .prepcard li b{flex:0 0 auto; color:#FF9E7A; font-weight:800;}
   .prepWarn{
     display:inline-block; margin-top:clamp(12px,2.4vmin,22px);
     padding:clamp(8px,1.4vmin,12px) clamp(14px,2.6vmin,24px);
@@ -727,13 +738,13 @@
       cv.width = 1280; cv.height = 720;
       var ctx = cv.getContext('2d');
       var g = ctx.createLinearGradient(0, 0, 0, 720);
-      g.addColorStop(0, '#FFF8F0'); g.addColorStop(1, '#F7E7D2');
+      g.addColorStop(0, '#16304d'); g.addColorStop(0.48, '#0b1728'); g.addColorStop(1, '#050a12');
       ctx.fillStyle = g; ctx.fillRect(0, 0, 1280, 720);
-      ctx.fillStyle = '#2B2B2B';
+      ctx.fillStyle = '#EAF3FF';
       ctx.font = 'bold 46px "Microsoft YaHei","PingFang SC",sans-serif';
       ctx.textBaseline = 'top';
-      ctx.fillText('造光 · 给钢丝通电', 64, 54);
-      ctx.fillStyle = '#B4461F'; ctx.fillRect(64, 116, 96, 6);
+      ctx.fillText('任务三 · 给钢丝通电', 64, 54);
+      ctx.fillStyle = '#8AB4FF'; ctx.fillRect(64, 116, 96, 6);
       var pb = poweredBox();
       var filled = 0;
       boxes.forEach(function (b) { if (b.battery) filled++; });
@@ -746,7 +757,7 @@
         '点亮：' + (lit ? '是' : '否')
       ];
       ctx.font = '28px "Microsoft YaHei","PingFang SC",sans-serif';
-      ctx.fillStyle = '#5A4026';
+      ctx.fillStyle = '#B9C9E0';
       lines.forEach(function (t, i) { ctx.fillText(t, 64, 190 + i * 52); });
       return cv.toDataURL('image/jpeg', 0.82);
     } catch (e) { return ''; }

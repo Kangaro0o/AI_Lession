@@ -2,6 +2,7 @@ package state
 
 import (
 	"encoding/json"
+	"fmt"
 	"strconv"
 	"sync"
 	"time"
@@ -95,6 +96,7 @@ func (m *Manager) ResetEphemeral() {
 	m.st.Started = false
 	m.st.Paused = true
 	m.st.Finished = false
+	m.st.TaskPage = 0
 	m.st.Picked = map[string]*Pick{}
 	m.st.Rounds = map[string]map[string]*Submission{}
 	m.st.Round = 1
@@ -116,6 +118,7 @@ func (m *Manager) Start(started bool) int {
 		m.st.Annot = []Stroke{}
 		m.st.AnnotSeq++
 		m.st.View = nil
+		m.st.TaskPage = 0
 		m.st.Paused = true
 		m.st.Accepting = false
 	}
@@ -145,7 +148,28 @@ func (m *Manager) SetView(view *string) (int, error) {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	oldTask1 := m.st.View != nil && *m.st.View == "task1"
+	newTask1 := view != nil && *view == "task1"
+	switch {
+	case newTask1 && !oldTask1:
+		m.st.TaskPage = 1 // 进入辨光默认第 1 页；重复点当前页签不重置
+	case !newTask1 && oldTask1:
+		m.st.TaskPage = 0 // 离开辨光（换成其他 view 或置空）清零
+	}
 	m.st.View = view
+	m.commitLocked()
+	return m.st.Version, nil
+}
+
+// SetTaskPage records the task1 courseware's current page and broadcasts it.
+// Legal pages are 1..4; the value is broadcast even when unchanged.
+func (m *Manager) SetTaskPage(page int) (int, error) {
+	if page < 1 || page > 4 {
+		return 0, fmt.Errorf("bad page")
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.st.TaskPage = page
 	m.commitLocked()
 	return m.st.Version, nil
 }
@@ -359,6 +383,7 @@ func (m *Manager) FinishReset() {
 	m.st.Paused = true
 	m.st.Accepting = false
 	m.st.Finished = true
+	m.st.TaskPage = 0
 	if m.st.ClassID <= 0 {
 		m.st.ClassID = 1
 	}

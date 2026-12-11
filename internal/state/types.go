@@ -75,6 +75,9 @@ type State struct {
 	Finished    bool                              `json:"finished"`
 	Round       int                               `json:"round"`
 	Rounds      map[string]map[string]*Submission `json:"rounds"`
+	// TaskPage is the current page (1-4) of the task1 (辨光) courseware,
+	// 0 when not in task1 or unknown.  Students follow this value.
+	TaskPage int `json:"taskPage"`
 
 	// Filled in by the server for /api/state and WebSocket snapshots.
 	StudentURL string `json:"studentUrl,omitempty"`
@@ -195,6 +198,7 @@ type StateView struct {
 	Finished    bool                              `json:"finished"`
 	Round       int                               `json:"round"`
 	Rounds      map[string]map[string]*Submission `json:"rounds"`
+	TaskPage    int                               `json:"taskPage"`
 	StudentURL  string                            `json:"studentUrl"`
 	GroupMax    int                               `json:"groupMax"`
 	Site        string                            `json:"site"`
@@ -258,6 +262,7 @@ func (s State) ToView() StateView {
 		Finished:    s.Finished,
 		Round:       s.Round,
 		Rounds:      rounds,
+		TaskPage:    s.TaskPage,
 		StudentURL:  s.StudentURL,
 		GroupMax:    s.GroupMax,
 		Site:        s.Site,
