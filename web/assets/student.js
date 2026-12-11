@@ -297,9 +297,9 @@
     showTask(view);
   }
 
-  /* 辨光翻页同步：只有可看页 1/2/4 才下发；0/3 不下发（学生停留在当前页）。
+  /* 辨光翻页同步：学生端只可见第 2、4 页；0/1/3 不下发（学生停留在当前页）。
      iframe 还是 about:blank 时跳过，等它 load 后补发。 */
-  function taskPageVisible(p) { return p === 1 || p === 2 || p === 4; }
+  function taskPageVisible(p) { return p === 2 || p === 4; }
 
   function pushTaskPage(force) {
     if (view !== 'task1' || !taskPageVisible(taskPage)) return;
@@ -348,17 +348,31 @@
     var btn = btnOf(t);
     if (btn) {
       btn.disabled = true;
-      if (t === 'task1') {                     // 辨光没有真实上传：保持「提交任务」+ 禁用置灰，不加绿色 .sent
-        btn.classList.remove('sent');
+      if (t === 'task1') {                     // 辨光：保持「提交任务」，切浅蓝表示已提交
+        btn.classList.remove('sent', 't1-ready');
+        btn.classList.add('t1-sent');
         btn.textContent = '提交任务';
       } else {
+        btn.classList.remove('t1-ready', 't1-sent');
         btn.classList.add('sent');
         btn.textContent = '已上传大屏 ✅';
       }
     }
+    if (t === 'task1') notifyTask1Submitted();
     var hint = document.getElementById('hint' + num(t));
     if (hint) hint.textContent = '本题已提交，老师的大屏上能看到你们组的答案了。';
     updateButtons();
+  }
+
+  /* 把辨光「已提交/重开」状态同步给 iframe 里的页内提交按钮 */
+  function notifyTask1Submitted() {
+    var f = frameOf('task1');
+    if (!f || !f.contentWindow) return;
+    var src = f.getAttribute('src') || '';
+    if (!src || src === 'about:blank') return;
+    try {
+      f.contentWindow.postMessage({ type: 'task1-submitted', on: !!locked.task1 }, '*');
+    } catch (e) {}
   }
 
   /* 老师清空记录 / 点「继续任务」重新开始 → 本题放开，可以再做一次 */
@@ -369,9 +383,11 @@
     if (box) box.classList.remove('locked');
     var btn = btnOf(t);
     if (btn) {
-      btn.classList.remove('sent');
+      btn.classList.remove('sent', 't1-sent');
+      if (t === 'task1') btn.classList.add('t1-ready');
       btn.textContent = '提交任务';
     }
+    if (t === 'task1') notifyTask1Submitted();
     var hint = document.getElementById('hint' + num(t));
     if (hint) hint.textContent = DEFAULT_HINT[t] || '';   // 重开时恢复本题默认提示语
     updateButtons();
@@ -436,18 +452,21 @@
   function restoreButton(t) {
     var btn = btnOf(t);
     if (!btn) return;
-    if (locked[t]) {                                        // 已提交：辨光保持「提交任务」置灰，其余显示「已上传」
+    if (locked[t]) {                                        // 已提交：辨光浅蓝 +「提交任务」，其余绿色「已上传」
       if (t === 'task1') {
-        btn.classList.remove('sent');
+        btn.classList.remove('sent', 't1-ready');
+        btn.classList.add('t1-sent');
         btn.textContent = '提交任务';
       } else {
+        btn.classList.remove('t1-ready', 't1-sent');
         btn.classList.add('sent');
         btn.textContent = '已上传大屏 ✅';
       }
       btn.disabled = true;
       return;
     }
-    btn.classList.remove('sent');
+    btn.classList.remove('sent', 't1-sent');
+    if (t === 'task1') btn.classList.add('t1-ready');       // 辨光提交前为绿色
     if (busy[t]) {                                          // 正在提交：先别点第二下
       btn.textContent = '正在提交…';
       btn.disabled = true;
@@ -822,10 +841,10 @@
   connectWS();
   updateButtons();
   watchApp();                                             // 盯着四个课件 iframe：就绪了才放开提交按钮
-  // 辨光 iframe 首次进入/刷新/重载后补发一次当前页（此时状态可能已到、消息早于文档就绪）
+  // 辨光 iframe 首次进入/刷新/重载后补发一次当前页与提交态（消息可能早于文档就绪）
   (function () {
     var f = frameOf('task1');
-    if (f) f.addEventListener('load', function () { pushTaskPage(true); });
+    if (f) f.addEventListener('load', function () { pushTaskPage(true); notifyTask1Submitted(); });
   })();
   render();
 

@@ -124,6 +124,9 @@ body{
     border:1px solid #5B8FF0;margin-left:auto;transition:.15s;}
   .navbtn:hover{filter:brightness(1.1);}
   .navbtn[disabled]{opacity:.42;cursor:not-allowed;filter:grayscale(.5);}
+  /* 辨光页内提交：提交前绿色（--ok 同款渐变），提交后浅蓝（--accent）并保持禁用 */
+  .navbtn.t1-ready{background:linear-gradient(180deg,#34d399,#12a35f);border-color:#34d399;color:#04220f;}
+  .navbtn.t1-sent{background:#8ab4ff;border-color:#8ab4ff;color:#04220f;opacity:1;filter:none;cursor:not-allowed;}
   /* 左右翻页箭头：统一深色玻璃描边样式，只留箭头 */
   .navbtn.arrow{width:44px;height:44px;min-width:44px;padding:0;margin-left:0;
     display:inline-flex;align-items:center;justify-content:center;
@@ -131,19 +134,20 @@ body{
     background:rgba(20,34,56,.9);color:#CFE2F5;border:1px solid #2E4467;}
   .navbtn.arrow.next{margin-left:auto;}
 
-  /* ============ 第 2 页：分类（沿用原布局） ============ */
+  /* ============ 第 2 页：分类（左半池图 + 右半两个上下堆叠的框） ============ */
+  /* 池图与框内图都填满格子（cover），同页格子等大 */
   .main{flex:1;min-height:0;display:grid;gap:clamp(8px,1.4vmin,16px);
-    grid-template-columns:1fr;grid-template-rows:minmax(0,62fr) minmax(0,38fr);}
+    grid-template-columns:1fr 1fr;grid-template-rows:minmax(0,1fr);}
   .poolcard{display:flex;flex-direction:column;min-height:0;}
   .poolcard h2{margin-bottom:8px;}
-  .pool{flex:1;min-height:0;display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(2,minmax(0,1fr));gap:clamp(6px,1vmin,12px);}
+  .pool{flex:1;min-height:0;display:grid;grid-template-columns:repeat(2,1fr);grid-template-rows:repeat(4,minmax(0,1fr));gap:clamp(6px,1vmin,12px);}
   .thing{position:relative;overflow:hidden;padding:0;min-width:0;min-height:0;cursor:pointer;user-select:none;touch-action:none;transition:.12s;}
-  .thing img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;}
+  .thing img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;}
   .thing:hover{background:rgba(34,54,84,.96);}
   .thing.sel{border-color:#5B8FF0;box-shadow:0 0 0 3px rgba(47,111,237,.35);}
   .thing.drag{opacity:.3;}
   .ghost{position:fixed;z-index:99;pointer-events:none;transform:translate(-50%,-50%) scale(1.06);width:180px;height:120px;box-shadow:0 12px 30px rgba(0,0,0,.55);}
-  .baskets{display:grid;grid-template-columns:1fr 1fr;gap:clamp(8px,1.4vmin,16px);min-height:0;}
+  .baskets{display:grid;grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) minmax(0,1fr);gap:clamp(8px,1.4vmin,16px);min-height:0;}
   .basket{display:flex;flex-direction:column;min-height:0;padding:10px 12px;}
   .basket h2{margin:0 0 6px;font-size:clamp(14px,1.7vmin,20px);}
   .drop{flex:1;min-height:0;display:flex;flex-wrap:wrap;gap:8px;align-content:flex-start;border:2px dashed rgba(110,160,230,.3);border-radius:10px;padding:6px;}
@@ -152,30 +156,22 @@ body{
   .drop .thing{width:calc(25% - 7px);height:calc(50% - 4px);padding:0;}
   .legend{font-size:clamp(10px,1.2vmin,13px);color:#8FA8C8;font-weight:400;}
 
-  /* 第 3 页：思考页 */
-  .think{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;gap:clamp(10px,1.8vmin,22px);}
+  /* 第 3 页：思考页 —— 图片区固定 58%，下方文本框常量占位 30%（展开前后零位移） */
+  .think{flex:0 0 58%;min-height:0;display:grid;grid-template-columns:1fr 1fr;gap:clamp(10px,1.8vmin,22px);}
   .think .fig{min-height:0;margin:0;display:flex;flex-direction:column;gap:8px;padding:clamp(8px,1.4vmin,16px);}
   .think .fig .shot{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden;border-radius:10px;background:#050a12;}
   .think .fig img{width:100%;height:100%;object-fit:cover;object-position:center;display:block;border-radius:10px;}
   .think .fig figcaption{flex:0 0 auto;text-align:center;font-size:clamp(14px,2vmin,22px);font-weight:600;color:#CFE2F5;}
-  .thinkbulb{position:absolute;top:0;right:0;padding:0;z-index:4;}
-  #pageT{position:relative;}
-  .bulbbtn{width:40px;height:40px;padding:0;border-radius:50%;cursor:pointer;
-    display:inline-flex;align-items:center;justify-content:center;font-size:20px;line-height:1;
-    color:#EAF3FF;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.32);
-    -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 8px 22px rgba(0,0,0,.38);transition:.15s;}
-  .bulbbtn:hover{background:rgba(255,255,255,.16);transform:scale(1.06);}
-  .bulbbtn.on{background:rgba(138,180,255,.22);border-color:rgba(138,180,255,.6);box-shadow:inset 0 1px 0 rgba(255,255,255,.24),0 0 22px rgba(138,180,255,.34);}
-  /* 文本框在文档流中、两图下方：隐藏时不占位，显示时把页脚往下推，不遮挡图片 */
-  .thinkcard{flex:0 0 auto;align-self:center;display:none;margin:0 auto;
-    width:min(90vw,1200px);max-width:100%;min-height:34vh;padding:clamp(24px,4vmin,56px) clamp(28px,5vmin,72px);border-radius:28px;
+  /* 文本框常驻占位：隐藏时只用 visibility/opacity 收起，不改变文档流，展开时原位浮现 */
+  .thinkcard{flex:0 0 30%;align-self:center;display:flex;margin:0 auto;
+    width:min(70vw,900px);max-width:100%;min-height:26vh;padding:clamp(16px,2.8vmin,40px) clamp(22px,3.6vmin,56px);border-radius:28px;
     align-items:center;justify-content:center;
     background:linear-gradient(180deg,rgba(32,35,42,.9),rgba(10,12,16,.92));color:#EAF3FF;
     border:1px solid rgba(255,255,255,.32);-webkit-backdrop-filter:blur(30px) saturate(150%);backdrop-filter:blur(30px) saturate(150%);
     box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 32px 90px rgba(0,0,0,.7),0 0 90px rgba(138,180,255,.14);
-    font-size:clamp(32px,6.2vmin,68px);font-weight:700;line-height:1.35;text-align:center;letter-spacing:.01em;cursor:pointer;}
-  .thinkcard.show{display:flex;animation:thinkIn .18s ease;}
+    font-size:clamp(32px,6.2vmin,68px);font-weight:700;line-height:1.35;text-align:center;letter-spacing:.01em;cursor:pointer;
+    visibility:hidden;opacity:0;pointer-events:none;transition:opacity .18s ease,visibility .18s ease;}
+  .thinkcard.show{visibility:visible;opacity:1;pointer-events:auto;animation:thinkIn .18s ease;}
   @keyframes thinkIn{from{opacity:0;transform:translateY(8px) scale(.98);}to{opacity:1;transform:none;}}
 
   /* 第 3 页：分类区写出类别名称（绿色 = 自然光源，橙色 = 人造光源，与两个区的虚线框同色） */
@@ -192,7 +188,10 @@ body{
     .tryhint{font-size:11.5px;}
     .ask .q{font-size:24px;}
     .opts .opt{font-size:12.5px;padding:8px 11px;}
+    /* 窄屏回退：池在上（2×4），两个框在下并排（框内 2×4） */
+    .main{grid-template-columns:1fr;grid-template-rows:minmax(0,58fr) minmax(0,42fr);}
     .pool{grid-template-columns:repeat(2,1fr);grid-template-rows:repeat(4,minmax(0,1fr));}
+    .baskets{grid-template-columns:1fr 1fr;grid-template-rows:minmax(0,1fr);}
     .drop .thing{width:calc(50% - 4px);height:calc(25% - 6px);}
     .basket.named h2{font-size:17px;}
   }
@@ -200,6 +199,10 @@ body{
     .think{grid-template-columns:1fr;grid-template-rows:1fr 1fr;}
     .think .fig figcaption{font-size:13px;}
   }
+  /* 回放态（教师点单个组号）：隐藏池图区，两个分类框上下堆叠占满宽度 */
+  body.review .main{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr);}
+  body.review .poolcard{display:none;}
+  body.review .baskets{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) minmax(0,1fr);}
   body.mini .psub{display:none;}
   /* 学生端（mini）翻页箭头全部隐藏（保留节点与监听），页面由教师端控制 */
   body.mini .navbtn.arrow{display:none;}
@@ -326,10 +329,6 @@ body{
         <div class="shot"><img src="think_fig2.jpg" alt="在养小鸡的箱子里点亮灯泡"></div>
         <figcaption>在养小鸡的箱子里点亮灯泡</figcaption>
       </figure>
-    </div>
-
-    <div class="thinkbulb">
-      <button class="bulbbtn" id="thinkBulb" type="button" aria-label="灯泡">💡</button>
     </div>
 
     <div class="thinkcard" id="thinkCard" role="dialog" aria-hidden="true">都会发热，需要能量</div>
@@ -475,11 +474,20 @@ body{
       getLayout: function () {
         try { return cfg.getLayout ? cfg.getLayout() : {}; } catch (e) { return {}; }
       },
-      applyLayout: function (l) {
-        try { if (cfg.applyLayout) cfg.applyLayout(l); } catch (e) {}
+      applyLayout: function (l, review) {
+        try { if (cfg.applyLayout) cfg.applyLayout(l, review); } catch (e) {}
       },
       reset: function () {
         try { if (cfg.reset) cfg.reset(); } catch (e) {}
+      },
+      exitReview: function () {
+        try { if (cfg.exitReview) cfg.exitReview(); } catch (e) {}
+      },
+      getCatalog: function () {
+        try { return cfg.getCatalog ? cfg.getCatalog() : null; } catch (e) { return null; }
+      },
+      toggleThinkCard: function () {
+        try { return cfg.toggleThinkCard ? cfg.toggleThinkCard() : false; } catch (e) { return false; }
       }
     };
     global.__APP__ = api;
@@ -512,7 +520,6 @@ body{
       back3 = document.getElementById('toPage2b'),
       tNext = document.getElementById('tNext'),
       tBack = document.getElementById('tBack'),
-      thinkBulb = document.getElementById('thinkBulb'),
       thinkCard = document.getElementById('thinkCard'),
       submitBtn = document.getElementById('submitTaskBtn');
 
@@ -540,36 +547,47 @@ body{
   bindTry(try1, 1);
   bindTry(try2, 2);
 
-  /* 思考页灯泡卡：点按钮开/收，点卡片收起；离开第 3 页（协议页号 3）时自动收起 */
+  /* 思考页灯泡卡：按钮在教师端 #sec1 标题行，经 __APP__.toggleThinkCard() 开/收；
+     点卡片收起；离开第 3 页（协议页号 3）时自动收起。返回当前是否展开。 */
   function setThinkCard(open) {
     thinkCard.classList.toggle('show', open);
     thinkCard.setAttribute('aria-hidden', open ? 'false' : 'true');
-    thinkBulb.classList.toggle('on', open);
-    thinkBulb.setAttribute('aria-expanded', open ? 'true' : 'false');
+    return !!open;
   }
-  thinkBulb.setAttribute('aria-expanded', 'false');
-  thinkBulb.addEventListener('click', function (e) {
-    e.stopPropagation();
-    setThinkCard(!thinkCard.classList.contains('show'));
-  });
+  function toggleThinkCard() {
+    return setThinkCard(!thinkCard.classList.contains('show'));
+  }
   thinkCard.addEventListener('click', function (e) { e.stopPropagation(); setThinkCard(false); });
 
   /* 协议页号 1–4；现有 page1/page2/page3 分别对应 1/2/4，思考页 pageT 对应 3 */
   var PAGE_ELS = { 1: page1, 2: page2, 3: pageT, 4: page3 };
   var curPage = 1;
+  var submitted = false;   // 本组已提交（由外层 student.js 经 task1-submitted 消息同步）
 
-  /* 页内提交：仅学生模式、第 4 页、且 8 张图片全部分完时显示。 */
+  /* 页内提交：仅学生模式、第 4 页、且 8 张图片全部分完时显示。
+     提交前绿色（可点），提交后浅蓝 + disabled，文字始终「提交任务」。 */
   function updateSubmitBtn() {
     var show = false;
     if (IS_MINI && curPage === 4 && typeof S3 !== 'undefined' && S3) {
       show = S3.count() === 8;
     }
     submitBtn.style.display = show ? '' : 'none';
+    submitBtn.classList.toggle('t1-ready', show && !submitted);
+    submitBtn.classList.toggle('t1-sent', show && submitted);
+    submitBtn.disabled = !!submitted;
+    submitBtn.textContent = '提交任务';
   }
 
+  window.addEventListener('message', function (ev) {
+    var d = ev.data;
+    if (!d || d.type !== 'task1-submitted') return;
+    submitted = !!d.on;
+    updateSubmitBtn();
+  });
+
   function goPage(n) {
-    // 学生端（mini）永远不呈现思考页（协议第 3 页）
-    if (IS_MINI && n === 3) return;
+    // 学生端（mini）不可达演示页（第 1 页）与思考页（第 3 页）
+    if (IS_MINI && (n === 1 || n === 3)) return;
     curPage = n;
     Object.keys(PAGE_ELS).forEach(function (k) {
       PAGE_ELS[k].classList.toggle('on', +k === n);
@@ -780,7 +798,9 @@ body{
     getLayout: function () {
       return { map: S2.map, e: { t1: p1.tried1, t2: p1.tried2, l1: p1.lit1, l2: p1.lit2 }, map3: S3.map };
     },
-    applyLayout: function (l) {
+    applyLayout: function (l, review) {
+      // review=true：教师单组回放态，隐藏池图区、两个分类框占满（见 body.review 样式）
+      document.body.classList.toggle('review', !!review);
       if (!l) return;
       if (l.e) {
         var t1 = !!l.e.t1, t2 = !!l.e.t2;
@@ -793,7 +813,25 @@ body{
       S3.apply(l.map3);
       renderP1();
     },
+    getCatalog: function () {
+      // 供教师端多组对比矩阵使用：两份图片清单 + 缩略图（数据源只此一处）
+      function cat(list) {
+        return list.map(function (d) {
+          return { id: d.id, nm: d.nm, img: IMG[d.img || d.id] };
+        });
+      }
+      return { p2: cat(DATA), p4: cat(DATA3) };
+    },
+    toggleThinkCard: toggleThinkCard,
+    exitReview: function () {
+      // 退出单组回放态：恢复作答布局并清空摆法，停留当前页（不调用 goPage）
+      document.body.classList.remove('review');
+      S2.apply(null);
+      S3.apply(null);
+      setThinkCard(false);
+    },
     reset: function () {
+      document.body.classList.remove('review');
       p1.tried1 = false; p1.tried2 = false; p1.lit1 = false; p1.lit2 = false;
       S2.apply(null); S3.apply(null);
       goPage(IS_MINI ? 2 : 1); renderP1();

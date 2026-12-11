@@ -148,6 +148,9 @@ body.student{height:100%;display:flex;flex-direction:column;overflow:hidden;}
 .btn.ghost:hover{background:rgba(255,255,255,.11);}
 .btn:disabled{opacity:.55;cursor:not-allowed;transform:none;}
 .btn.sent{background:var(--ok);color:#04220f;box-shadow:inset 0 1px 0 rgba(255,255,255,.35);}
+/* 辨光（task1）提交按钮：提交前绿色（--ok），提交后浅蓝（--accent）并保持禁用，文字不变 */
+.btn.t1-ready{background:var(--ok);color:#04220f;box-shadow:inset 0 1px 0 rgba(255,255,255,.35);}
+.btn.t1-sent{background:var(--accent);color:#04220f;box-shadow:inset 0 1px 0 rgba(255,255,255,.25);}
 .st-hint{font-size:16px;line-height:1.5;color:var(--sub);}
 
 /* 老师暂停时盖在课件上的玻璃遮罩 */
@@ -790,6 +793,25 @@ body.home .home-page{display:flex;}
 .ans-frame{width:100%;height:100%;border:0;display:block;}
 .gshot{width:100%;display:block;border-radius:14px;background:#07080a;border:1px solid var(--line);}
 .gshot-wrap{font-size:18px;color:var(--sub);margin-top:8px;}
+
+/* 多组对比矩阵：行 = 8 幅图，列 = 已选各组；分歧行红描边 + 徽标 */
+.cmp-matrix{margin-bottom:16px;}
+.cmp-block{margin-bottom:14px;background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:16px;padding:12px 14px;}
+.cmp-block:last-child{margin-bottom:16px;}
+.cmp-block-title{font-size:18px;font-weight:700;color:var(--ink);margin:0 0 10px;}
+.cmp-table{display:flex;flex-direction:column;gap:6px;}
+.cmp-row{position:relative;display:grid;gap:8px;align-items:stretch;padding:4px 6px;border-radius:10px;}
+.cmp-row.head{font-size:15px;font-weight:600;color:var(--sub);padding-bottom:2px;}
+.cmp-row.diverge{background:rgba(229,72,77,.10);outline:2px solid #e5484d;box-shadow:0 0 0 1px rgba(229,72,77,.35);}
+.cmp-pic{display:flex;align-items:center;gap:9px;min-width:0;font-size:15px;color:var(--ink);}
+.cmp-pic img{width:56px;height:42px;object-fit:cover;border-radius:6px;flex:0 0 auto;display:block;background:#07080a;}
+.cmp-pic span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.cmp-cell{display:flex;align-items:center;justify-content:center;padding:5px 6px;border-radius:8px;
+  font-size:15px;color:var(--ink);background:rgba(255,255,255,.055);text-align:center;}
+.cmp-cell.na{color:var(--muted);background:rgba(255,255,255,.025);}
+.cmp-flag{display:flex;align-items:center;justify-content:flex-end;}
+.cmp-badge{font-size:13px;font-weight:700;color:#fff;background:var(--danger);
+  border-radius:999px;padding:3px 10px;white-space:nowrap;}
 
 .shot-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;padding:4px;}
 .shot-cell{
