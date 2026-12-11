@@ -1,6 +1,10 @@
 package state
 
-import "testing"
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+)
 
 func TestDefaults(t *testing.T) {
 	s := New()
@@ -215,5 +219,99 @@ func TestToViewStripsShotsAndCountsSaves(t *testing.T) {
 	}
 	if v.Saves["task3#1"] != 2 {
 		t.Fatalf("save count = %d", v.Saves["task3#1"])
+	}
+}
+
+func TestTaskPageSetAndBounds(t *testing.T) {
+	m, _ := NewManager(&memPersister{})
+	ver, err := m.SetTaskPage(2)
+	if err != nil || ver == 0 {
+		t.Fatalf("SetTaskPage(2): ver=%d err=%v", ver, err)
+	}
+	if m.st.TaskPage != 2 {
+		t.Fatalf("TaskPage = %d, want 2", m.st.TaskPage)
+	}
+	for _, p := range []int{0, -1, 5, 100} {
+		if _, err := m.SetTaskPage(p); err == nil {
+			t.Fatalf("SetTaskPage(%d) should be rejected", p)
+		}
+	}
+	if m.st.TaskPage != 2 {
+		t.Fatalf("rejected page changed state: %d", m.st.TaskPage)
+	}
+	// The same value is still broadcast (version bumps).
+	ver2, err := m.SetTaskPage(2)
+	if err != nil || ver2 <= ver {
+		t.Fatalf("re-broadcast ver=%d (was %d) err=%v", ver2, ver, err)
+	}
+}
+
+func TestTaskPageResetsWithView(t *testing.T) {
+	m, _ := NewManager(&memPersister{})
+	task1, task3 := "task1", "task3"
+
+	if _, err := m.SetView(&task1); err != nil {
+		t.Fatal(err)
+	}
+	if m.st.TaskPage != 1 {
+		t.Fatalf("entering task1 should set page 1, got %d", m.st.TaskPage)
+	}
+	m.SetTaskPage(4)
+
+	// Clicking the current 任务二 tab again must not reset the page.
+	if _, err := m.SetView(&task1); err != nil {
+		t.Fatal(err)
+	}
+	if m.st.TaskPage != 4 {
+		t.Fatalf("repeat same view reset page to %d", m.st.TaskPage)
+	}
+
+	// Leaving task1 clears the page.
+	if _, err := m.SetView(&task3); err != nil {
+		t.Fatal(err)
+	}
+	if m.st.TaskPage != 0 {
+		t.Fatalf("leaving task1 should clear page, got %d", m.st.TaskPage)
+	}
+
+	// Re-entering resets to 1, and clearing the view also clears the page.
+	m.SetView(&task1)
+	if m.st.TaskPage != 1 {
+		t.Fatalf("re-entering task1: %d", m.st.TaskPage)
+	}
+	m.SetTaskPage(3)
+	m.SetView(nil)
+	if m.st.TaskPage != 0 {
+		t.Fatalf("nil view should clear page, got %d", m.st.TaskPage)
+	}
+
+	m.SetView(&task1)
+	m.SetTaskPage(2)
+	m.ResetEphemeral()
+	if m.st.TaskPage != 0 {
+		t.Fatalf("ResetEphemeral should clear page, got %d", m.st.TaskPage)
+	}
+
+	m.SetView(&task1)
+	m.SetTaskPage(2)
+	m.FinishReset()
+	if m.st.TaskPage != 0 {
+		t.Fatalf("FinishReset should clear page, got %d", m.st.TaskPage)
+	}
+}
+
+func TestStateViewIncludesTaskPage(t *testing.T) {
+	s := New()
+	s.TaskPage = 2
+	v := s.ToView()
+	if v.TaskPage != 2 {
+		t.Fatalf("ToView TaskPage = %d", v.TaskPage)
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), `"taskPage":2`) {
+		t.Fatalf("serialised StateView missing taskPage: %s", b)
 	}
 }

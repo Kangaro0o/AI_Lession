@@ -4,7 +4,7 @@
   var $ = function (s) { return document.querySelector(s); };
   var GROUP_MAX = 15;
   var TASKS = ['task1', 'task3', 'task4'];
-  var TNAME = { task1: '辨光', task3: '造光', task4: '溯光' };
+  var TNAME = { task1: '任务二', task3: '任务三', task4: '任务四' };
 
   var S = {
     st: null,
@@ -76,10 +76,15 @@
     S.view = task;
     // 离开辨光时收起概念卡，避免跨任务残留
     if (task !== 'task1') hideConcept();
-    // 辨光：进入时默认在第 1 页（教师演示），顶部的「已提交 N 组」到第 2 页（学生分类）才显示
+    // 辨光：进入时默认在第 1 页（教师演示），顶部的「已提交 N 组」到第 2 页（学生分类）才显示；
+    // 概念按钮/概念卡只在第 2、4 页显示（t1-concept）
     if (task === 'task1') {
       var sec1t = $('#sec1');
-      if (sec1t) sec1t.classList.remove('t1-p2');
+      if (sec1t) {
+        sec1t.classList.remove('t1-p2');
+        sec1t.classList.remove('t1-concept');
+      }
+      hideConcept();
     }
     document.body.classList.remove('home');
     clearPicked();
@@ -798,16 +803,23 @@
   window.__T = S;   // 调试用
 
   /* 辨光（task1）内页切换：第 2 页、第 3 页是学生分类，顶部引导句跟着换；回第 1 页恢复 */
-  var T1_H2 = { 1: '任务一：让字亮起来', 2: '任务二：给发光的物体分类', 3: '思考：观察两幅图，它们的光源是什么，有什么特点？', 4: '任务三：给光源分分类' };
+  var T1_H2 = { 1: '如何让字亮起来？', 2: '给这些发光的物体分分类', 3: '思考：观察两幅图，它们的光源是什么，有什么特点？', 4: '给下面的图片分分类' };
   window.addEventListener('message', function (ev) {
     var d = ev.data;
     if (!d || d.type !== 'task1-page' || !T1_H2[d.page]) return;
-    var sec1 = document.getElementById('sec1');       // 第 2、3 页（学生分类）才显示「已提交 N 组」
-    if (sec1) sec1.classList.toggle('t1-p2', d.page >= 2);
-    if (d.page < 2) hideConcept();         // 翻回第 1 页时收起「光源的概念」，下次进分类页不残留
+    var sec1 = document.getElementById('sec1');       // 「已提交 N 组」徽标：第 2 页起显示
+    if (sec1) {
+      sec1.classList.toggle('t1-p2', d.page >= 2);
+      sec1.classList.toggle('t1-concept', d.page === 2 || d.page === 4);   // 概念按钮/概念卡：仅第 2、4 页
+    }
+    if (d.page !== 2 && d.page !== 4) hideConcept();   // 第 1、3 页收起「光源的概念」并隐藏按钮
     var h = document.querySelector('#sec1 h2');
     if (!h || !h.firstChild || h.firstChild.nodeType !== 3) return;
     h.firstChild.nodeValue = T1_H2[d.page];
+    // 翻页上报服务端，学生端据此同步（失败只警告，不重试，靠下次状态广播纠偏）
+    post('/api/page', { page: d.page }).then(function (r) {
+      if (!r || !r.ok) console.warn('[task1-page] 上报失败', r);
+    });
   });
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

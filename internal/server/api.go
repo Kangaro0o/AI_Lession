@@ -83,6 +83,8 @@ func (s *Server) handleAPI(w http.ResponseWriter, r *http.Request) {
 		s.handleControl(w, r)
 	case "/api/view":
 		s.handleView(w, r)
+	case "/api/page":
+		s.handlePage(w, r)
 	default:
 		s.bad(w, r, http.StatusNotFound, "not found")
 	}
@@ -427,6 +429,30 @@ func (s *Server) handleView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.writeJSON(w, r, http.StatusOK, map[string]any{"ok": true, "view": view, "version": ver})
+}
+
+func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		s.bad(w, r, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	payload, ok := readJSON(w, r)
+	if !ok {
+		s.bad(w, r, http.StatusBadRequest, "bad json")
+		return
+	}
+	f, ok := number(payload["page"])
+	if !ok || f < 1 || f > 4 || f != float64(int(f)) {
+		s.bad(w, r, http.StatusBadRequest, "bad page")
+		return
+	}
+	page := int(f)
+	ver, err := s.mgr.SetTaskPage(page)
+	if err != nil {
+		s.bad(w, r, http.StatusBadRequest, "bad page")
+		return
+	}
+	s.writeJSON(w, r, http.StatusOK, map[string]any{"ok": true, "page": page, "version": ver})
 }
 
 func (s *Server) handleControl(w http.ResponseWriter, r *http.Request) {
