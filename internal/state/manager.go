@@ -57,6 +57,14 @@ func (m *Manager) SetServerInfo(studentURL, site string, groupMax int) {
 	m.mu.Unlock()
 }
 
+// SetAutoExit tells the browser whether the process exits after "下课".
+// Cloud deployments keep running between lessons.
+func (m *Manager) SetAutoExit(v bool) {
+	m.mu.Lock()
+	m.st.AutoExit = v
+	m.mu.Unlock()
+}
+
 func (m *Manager) State() State {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -114,6 +122,7 @@ func (m *Manager) Start(started bool) int {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if started && !m.st.Started {
+		m.st.Finished = false
 		m.st.Submissions = map[string]*Submission{}
 		m.st.Annot = []Stroke{}
 		m.st.AnnotSeq++

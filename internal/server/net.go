@@ -20,11 +20,20 @@ import (
 	"time"
 )
 
-// ListenHTTP binds the first free port in [low, high].
+// ListenHTTP binds the first free port in [low, high] on all interfaces.
 func ListenHTTP(low, high int) (net.Listener, int, error) {
+	return ListenHTTPOn("0.0.0.0", low, high)
+}
+
+// ListenHTTPOn binds the first free port in [low, high] on host.  Cloud
+// deployments normally bind 127.0.0.1 and let the reverse proxy expose it.
+func ListenHTTPOn(host string, low, high int) (net.Listener, int, error) {
+	if host == "" {
+		host = "0.0.0.0"
+	}
 	var lastErr error
 	for p := low; p <= high; p++ {
-		ln, err := net.Listen("tcp4", fmt.Sprintf("0.0.0.0:%d", p))
+		ln, err := net.Listen("tcp4", fmt.Sprintf("%s:%d", host, p))
 		if err == nil {
 			return ln, p, nil
 		}
@@ -119,12 +128,41 @@ func LANIPs() []string {
 // EnsureCert loads data/cast-cert.pem + data/cast-key.pem or generates a
 // self-signed pair covering localhost and the given LAN addresses.
 func EnsureCert(dataDir string, ips []string) (certPath, keyPath string, err error) {
+	return EnsureCertFor(dataDir, ips, nil)
+}
+
+// EnsureCertFor is EnsureCert plus extra DNS names (for a cloud domain).  It
+// regenerates an existing certificate when it no longer covers every host, so
+// moving from a LAN IP to a public domain does not keep serving a stale cert.
+func EnsureCertFor(dataDir string, ips, dnsNames []string) (certPath, keyPath string, err error) {
 	if err := os.MkdirAll(dataDir, 0o755); err != nil {
 		return "", "", err
 	}
 	certPath = filepath.Join(dataDir, "cast-cert.pem")
 	keyPath = filepath.Join(dataDir, "cast-key.pem")
-	if _, err := tls.LoadX509KeyPair(certPath, keyPath); err == nil {
+
+	ipAddrs := []net.IP{net.ParseIP("127.0.0.1"), net.ParseIP("::1")}
+	seenIP := map[string]bool{"127.0.0.1": true, "::1": true}
+	for _, s := range ips {
+		ip := net.ParseIP(strings.TrimSpace(s))
+		if ip == nil || seenIP[ip.String()] {
+			continue
+		}
+		seenIP[ip.String()] = true
+		ipAddrs = append(ipAddrs, ip)
+	}
+	dns := []string{"localhost"}
+	seenDNS := map[string]bool{"localhost": true}
+	for _, s := range dnsNames {
+		s = strings.TrimSpace(s)
+		if s == "" || seenDNS[strings.ToLower(s)] {
+			continue
+		}
+		seenDNS[strings.ToLower(s)] = true
+		dns = append(dns, s)
+	}
+
+	if c, err := tls.LoadX509KeyPair(certPath, keyPath); err == nil && certCovers(c, ipAddrs, dns) {
 		return certPath, keyPath, nil
 	}
 
@@ -136,12 +174,6 @@ func EnsureCert(dataDir string, ips []string) (certPath, keyPath string, err err
 	if err != nil {
 		return "", "", err
 	}
-	ipAddrs := []net.IP{net.ParseIP("127.0.0.1"), net.ParseIP("::1")}
-	for _, s := range ips {
-		if ip := net.ParseIP(s); ip != nil {
-			ipAddrs = append(ipAddrs, ip)
-		}
-	}
 	tmpl := &x509.Certificate{
 		SerialNumber:          serial,
 		Subject:               pkix.Name{CommonName: "InteractiveClass"},
@@ -149,7 +181,7 @@ func EnsureCert(dataDir string, ips []string) (certPath, keyPath string, err err
 		NotAfter:              time.Now().AddDate(10, 0, 0),
 		KeyUsage:              x509.KeyUsageKeyEncipherment | x509.KeyUsageDigitalSignature,
 		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
-		DNSNames:              []string{"localhost"},
+		DNSNames:              dns,
 		IPAddresses:           ipAddrs,
 		BasicConstraintsValid: true,
 	}
@@ -170,6 +202,33 @@ func EnsureCert(dataDir string, ips []string) (certPath, keyPath string, err err
 		return "", "", err
 	}
 	return certPath, keyPath, nil
+}
+
+// certCovers reports whether the leaf certificate is still valid and contains
+// every requested IP address and DNS name.
+func certCovers(c tls.Certificate, ips []net.IP, dns []string) bool {
+	if len(c.Certificate) == 0 {
+		return false
+	}
+	leaf, err := x509.ParseCertificate(c.Certificate[0])
+	if err != nil {
+		return false
+	}
+	now := time.Now()
+	if now.Before(leaf.NotBefore) || now.After(leaf.NotAfter) {
+		return false
+	}
+	for _, ip := range ips {
+		if err := leaf.VerifyHostname(ip.String()); err != nil {
+			return false
+		}
+	}
+	for _, name := range dns {
+		if err := leaf.VerifyHostname(name); err != nil {
+			return false
+		}
+	}
+	return true
 }
 
 // StartHTTPS serves only the phone-casting surface on the first free port in

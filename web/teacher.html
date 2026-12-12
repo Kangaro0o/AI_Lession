@@ -14,7 +14,7 @@
   <div class="home-top">
     <div class="home-book">苏教版 · 四年级上册</div>
     <button class="qr-icon" id="homeQrBtn" title="点一下放大二维码">
-      <img src="/qr.svg" alt="扫码进入"><span>扫码进入</span>
+      <img src="qr.svg" alt="扫码进入"><span>扫码进入</span>
     </button>
   </div>
   <div class="home-mid">
@@ -29,7 +29,7 @@
 <!-- 二维码放大 -->
 <div class="qr-layer" id="qrLayer">
   <div class="qr-big-box">
-    <img id="qrBig" src="/qr.svg" alt="扫码进入">
+    <img id="qrBig" src="qr.svg" alt="扫码进入">
     <div class="qr-big-tip">手机扫码进入课堂</div>
   </div>
 </div>
@@ -49,7 +49,7 @@
   </div>
   <div class="t-ctrl">
     <button class="qr-icon" id="headQrBtn" title="点一下放大二维码">
-      <img src="/qr.svg" alt="扫码进入">
+      <img src="qr.svg" alt="扫码进入">
     </button>
     <button id="finishBtn" class="danger">下课</button>
   </div>
@@ -117,7 +117,7 @@
     </div>
     <div class="cast-body">
       <div class="cast-side">
-        <img class="cast-qr" id="castQr" src="/qr.svg" alt="手机扫码">
+        <img class="cast-qr" id="castQr" src="qr.svg" alt="手机扫码">
         <div class="cast-url" id="castQrCap">这个码：安卓扫码装「课堂投屏手机」，装好后在 App 里再扫一次就连上了</div>
         <div class="cast-count" id="castCount">还没有投屏内容</div>
       </div>
@@ -185,7 +185,7 @@
     <label>学校</label><input id="finSchool" type="text" placeholder="例如：××小学">
     <label>班级</label><input id="finClass" type="text" placeholder="例如：四（2）班">
     <label>上课教师</label><input id="finTeacher" type="text" placeholder="例如：施老师">
-    <label>保存到（可修改）</label><input id="finDir" type="text">
+    <label id="finDirLabel">保存到（可修改）</label><input id="finDir" type="text">
     <div class="dlg-foot">
       <button id="finishSave" class="primary">保存并下课</button>
       <button data-dlg-close="finishDlg">返回</button>

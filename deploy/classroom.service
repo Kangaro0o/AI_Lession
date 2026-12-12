@@ -1,0 +1,27 @@
+[Unit]
+Description=《光源》互动课堂 (Go)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=classroom
+Group=classroom
+WorkingDirectory=/opt/classroom
+ExecStart=/opt/classroom/classroom \
+  -listen 127.0.0.1 -port 8100 \
+  -public-url https://ai-lession.xiaomanjizhang.top \
+  -data /var/lib/classroom/data \
+  -photos /var/lib/classroom/photos \
+  -no-https -no-open -no-auto-exit -no-single-check
+Restart=always
+RestartSec=2
+Environment=TZ=Asia/Shanghai
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/classroom
+
+[Install]
+WantedBy=multi-user.target

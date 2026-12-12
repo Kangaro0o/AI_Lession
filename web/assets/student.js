@@ -126,7 +126,7 @@
       toast('已选择第 ' + group + ' 组', 'ok');
     }
 
-    fetch('/api/pick', {                            // 告诉大屏"这组就位了"
+    fetch('api/pick', {                            // 告诉大屏"这组就位了"
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ group: group, dev: DEV_ID })
@@ -489,7 +489,7 @@
     if (!d.ready) { toast('课件还在加载，稍等一下再保存', 'bad'); return; }
     var btn = document.querySelector('button[data-act="save"][data-task="' + t + '"]');
     if (btn) { btn.disabled = true; btn.textContent = '保存中…'; }
-    fetch('/api/save', {
+    fetch('api/save', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ group: group, task: t, shot: d.shot, layout: d.layout, time: nowTime() })
@@ -550,7 +550,7 @@
       time: nowTime()
     };
 
-    fetch('/api/submit', {
+    fetch('api/submit', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body)
@@ -632,7 +632,7 @@
   function pollState() {
     if (finishedShown) return;
     if (wsOk) { schedulePoll(5000); return; }             // WebSocket 正常时只留低频兜底
-    fetch('/api/state', { cache: 'no-store' })
+    fetch('api/state', { cache: 'no-store' })
       .then(function (r) { return r.json(); })
       .then(function (st) {
         netFail = 0;
@@ -722,7 +722,17 @@
       + '<div style="font-size:40px;font-weight:800;color:#7EE0B8">本节课已结束，谢谢大家</div>'
       + '<div style="margin-top:6px">可以关闭这个页面了。</div>'
       + '<div style="font-size:18px;color:#5C6B85;margin-top:12px">'
-      + '下节课请重新扫描大屏上的二维码进入。</div></div>';
+      + '下一节课开始后会自动刷新进入。</div></div>';
+
+    // 云服务器常驻：老师点「开始新一课」后自动刷新，不用学生重新扫码。
+    (function waitNext() {
+      setTimeout(function () {
+        fetch('api/state', { cache: 'no-store' })
+          .then(function (r) { return r.json(); })
+          .then(function (st) { if (st && !st.finished) location.reload(); else waitNext(); })
+          .catch(waitNext);
+      }, 5000);
+    })();
   }
 
   /* ============================================================
@@ -775,7 +785,7 @@
   function annotLoop() {
     if (finishedShown) return;
     if (wsOk) { setTimeout(annotLoop, 1000); return; }     // 批注已由 WS 全量状态推送
-    fetch('/api/annotAsk?after=' + annotSeq + '&locked=' + (paused ? 1 : 0), { cache: 'no-store' })
+    fetch('api/annotAsk?after=' + annotSeq + '&locked=' + (paused ? 1 : 0), { cache: 'no-store' })
       .then(function (r) { return r.json(); })
       .then(function (res) {
         if (res && typeof res.seq === 'number') annotSeq = res.seq;
@@ -811,7 +821,9 @@
   function connectWS() {
     if (finishedShown) return;
     var proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
-    try { ws = new WebSocket(proto + location.host + '/ws'); }
+    // 支持反向代理前缀（例如 /classroom/）：WebSocket 跟页面同前缀。
+    var wsPath = location.pathname.replace(/[^/]*$/, '') + 'ws';
+    try { ws = new WebSocket(proto + location.host + wsPath); }
     catch (e) { setTimeout(connectWS, 2000); return; }
     ws.onopen = function () { wsOk = true; wsRetry = 0; netBar(false); };
     ws.onmessage = function (ev) {

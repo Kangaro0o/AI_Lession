@@ -5,10 +5,13 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -21,14 +24,17 @@ import (
 
 func main() {
 	var (
-		portFlag   = flag.Int("port", 0, "HTTP port (default: first free 8100-8110)")
-		httpsFlag  = flag.Int("https-port", 0, "HTTPS port (default: first free 8443-8453)")
-		dataFlag   = flag.String("data", "", "data directory (default: <exe>/data)")
-		photosFlag = flag.String("photos", "", "photo directory (default: <exe>/photos)")
-		noOpen     = flag.Bool("no-open", false, "do not open the teacher page")
-		noHTTPS    = flag.Bool("no-https", false, "do not start the HTTPS casting listener")
-		noSingle   = flag.Bool("no-single-check", false, "skip the already-running check")
-		noAutoExit = flag.Bool("no-auto-exit", false, "keep running after the lesson is exported")
+		portFlag        = flag.Int("port", 0, "HTTP port (default: first free 8100-8110)")
+		httpsFlag       = flag.Int("https-port", 0, "HTTPS port (default: first free 8443-8453)")
+		listenFlag      = flag.String("listen", "0.0.0.0", "HTTP listen address (cloud: 127.0.0.1)")
+		publicFlag      = flag.String("public-url", "", "public base URL shown to students and encoded in the QR code, e.g. https://example.com/classroom")
+		publicHTTPSFlag = flag.String("public-https-url", "", "public HTTPS base URL for phone casting (default: derived from -public-url)")
+		dataFlag        = flag.String("data", "", "data directory (default: <exe>/data)")
+		photosFlag      = flag.String("photos", "", "photo directory (default: <exe>/photos)")
+		noOpen          = flag.Bool("no-open", false, "do not open the teacher page")
+		noHTTPS         = flag.Bool("no-https", false, "do not start the HTTPS casting listener")
+		noSingle        = flag.Bool("no-single-check", false, "skip the already-running check")
+		noAutoExit      = flag.Bool("no-auto-exit", false, "keep running after the lesson is exported")
 	)
 	flag.Parse()
 
@@ -93,12 +99,22 @@ func main() {
 	if *portFlag > 0 {
 		low, high = *portFlag, *portFlag
 	}
-	ln, port, err := server.ListenHTTP(low, high)
+	ln, port, err := server.ListenHTTPOn(*listenFlag, low, high)
 	if err != nil {
 		fatal("端口被占用，请关闭占用 %d-%d 的程序后重试：%v", low, high, err)
 	}
-	studentURL := fmt.Sprintf("http://%s:%d", ip, port)
-	mgr.SetServerInfo(studentURL, state.SiteName, state.GroupMax)
+	publicURL, err := normalizePublicURL(*publicFlag)
+	if err != nil {
+		fatal("public-url 参数不正确：%v", err)
+	}
+	lanURL := fmt.Sprintf("http://%s:%d", ip, port)
+	if publicURL == "" {
+		publicURL = lanURL
+	} else {
+		publicURL = strings.TrimRight(publicURL, "/")
+	}
+	publicHost := publicHostOf(publicURL)
+	mgr.SetServerInfo(publicURL, state.SiteName, state.GroupMax)
 
 	var httpSrv *http.Server
 	var httpsSrv *http.Server
@@ -141,7 +157,20 @@ func main() {
 
 	httpsPort := 0
 	if !*noHTTPS {
-		certPath, keyPath, err := server.EnsureCert(dataDir, append(ips, "127.0.0.1"))
+		certIPs := append([]string(nil), ips...)
+		var certDNS []string
+		for _, raw := range []string{publicURL, *publicHTTPSFlag} {
+			h := publicHostOf(raw)
+			if h == "" {
+				continue
+			}
+			if net.ParseIP(h) != nil {
+				certIPs = append(certIPs, h)
+			} else {
+				certDNS = append(certDNS, h)
+			}
+		}
+		certPath, keyPath, err := server.EnsureCertFor(dataDir, certIPs, certDNS)
 		if err != nil {
 			log.Printf("[提示] https 证书生成失败：%v", err)
 		} else {
@@ -157,15 +186,36 @@ func main() {
 		}
 	}
 
+	// Behind a TLS-terminating reverse proxy the public URL is already https;
+	// the casting page then lives under the same prefix (…/classroom/cast).
+	httpsBase := ""
+	switch {
+	case *publicHTTPSFlag != "":
+		httpsBase = strings.TrimRight(*publicHTTPSFlag, "/")
+	case strings.HasPrefix(publicURL, "https://"):
+		httpsBase = publicURL
+	case httpsPort > 0:
+		httpsBase = fmt.Sprintf("https://%s:%d", publicHost, httpsPort)
+	}
+	if httpsBase != "" {
+		srv.SetHTTPSURL(httpsBase)
+	}
+
 	fmt.Println("====================================================")
 	fmt.Println("  《光源》互动课堂已启动，请勿关闭本窗口")
-	fmt.Printf("  教师一体机大屏：http://%s:%d/teacher\n", ip, port)
-	fmt.Printf("  学生平板答题页：http://%s:%d\n", ip, port)
+	if publicURL == lanURL {
+		fmt.Printf("  教师一体机大屏：http://%s:%d/teacher\n", ip, port)
+		fmt.Printf("  学生平板答题页：http://%s:%d\n", ip, port)
+	} else {
+		fmt.Printf("  教师大屏（浏览器）：http://127.0.0.1:%d/teacher\n", port)
+		fmt.Printf("  学生访问地址（公网）：%s/\n", publicURL)
+	}
 	fmt.Printf("  本机打开：http://127.0.0.1:%d/teacher\n", port)
-	if httpsPort > 0 {
-		srv.SetHTTPSURL(fmt.Sprintf("https://%s:%d", ip, httpsPort))
-		fmt.Printf("  手机浏览器投屏：https://%s:%d/cast\n", ip, httpsPort)
-		fmt.Println("    （手机第一次打开会提示证书不受信任，点“高级 → 继续前往”即可）")
+	if httpsBase != "" {
+		fmt.Printf("  手机浏览器投屏：%s/cast\n", httpsBase)
+		if httpsPort > 0 {
+			fmt.Println("    （手机第一次打开会提示证书不受信任，点“高级 → 继续前往”即可）")
+		}
 	} else {
 		fmt.Println("  提示：https 没起来 —— 手机浏览器直接投屏用不了，")
 		fmt.Println("        装“课堂投屏手机”App 投屏不受影响。")
@@ -207,6 +257,43 @@ func main() {
 	if httpsSrv != nil {
 		_ = httpsSrv.Shutdown(ctx)
 	}
+}
+
+// normalizePublicURL accepts "https://host/prefix" or a bare "host:port" and
+// returns a canonical base URL without a trailing slash.
+func normalizePublicURL(s string) (string, error) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return "", nil
+	}
+	if !strings.Contains(s, "://") {
+		s = "http://" + s
+	}
+	u, err := url.Parse(s)
+	if err != nil {
+		return "", err
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return "", fmt.Errorf("只支持 http 或 https")
+	}
+	if u.Host == "" {
+		return "", fmt.Errorf("缺少主机名")
+	}
+	return s, nil
+}
+
+func publicHostOf(s string) string {
+	if strings.TrimSpace(s) == "" {
+		return ""
+	}
+	if !strings.Contains(s, "://") {
+		s = "http://" + s
+	}
+	u, err := url.Parse(s)
+	if err != nil {
+		return ""
+	}
+	return u.Hostname()
 }
 
 func executableDir() string {

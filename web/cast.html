@@ -177,9 +177,9 @@
     $('photoBox').style.display = '';
     $('sub').textContent = '这个地址下浏览器不给用摄像头（http 打开时都会这样），可以用下面的办法拍照上传。';
     $('warnHttp').innerHTML = '想<b>实况投屏</b>的话，两种办法：<br>' +
-      '① 装「课堂投屏手机」App（推荐）：<a href="/cast.apk" style="color:#9CC0FF;font-weight:700">点这里下载（安卓）</a>，装好后点开就能投<br>' +
+      '① 装「课堂投屏手机」App（推荐）：<a href="cast.apk" style="color:#9CC0FF;font-weight:700">点这里下载（安卓）</a>，装好后点开就能投<br>' +
       '② 手机浏览器改打开 <b id="httpsUrl">…</b>，提示证书不受信任时点「高级 → 继续前往」，再点「开始投屏」';
-    fetch('/api/castInfo', { cache: 'no-store' }).then(function (r) { return r.json(); })
+    fetch('api/castInfo', { cache: 'no-store' }).then(function (r) { return r.json(); })
       .then(function (st) {
         $('httpsUrl').textContent = st.https ? (st.https + '/cast') : '（老师电脑上的 https 没起来，请用上面第①种办法）';
       }).catch(function () { $('httpsUrl').textContent = '（连不上教室电脑）'; });
@@ -261,7 +261,7 @@
     cv.toBlob(function (b) {
       if (!b) { sending = false; tick(); return; }
       bytes += b.size;
-      fetch('/api/castFrame', { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: b })
+      fetch('api/castFrame', { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: b })
         .then(function (r) { return r.json(); })
         .then(function (res) {
           sending = false;
@@ -297,7 +297,7 @@
 
   function askLoop() {
     if (!CAN) return;
-    fetch('/api/castAsk?after=' + askN, { cache: 'no-store' })
+    fetch('api/castAsk?after=' + askN, { cache: 'no-store' })
       .then(function (r) { return r.json(); })
       .then(function (res) {
         if (!res) return;
@@ -371,7 +371,7 @@
   function upload(file, idx, total) {
     say('正在上传第 ' + idx + '/' + total + ' 张…');
     return shrink(file).then(function (dataUrl) {
-      return fetch('/api/cast', {
+      return fetch('api/cast', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: file.name || 'photo', data: dataUrl })
@@ -379,7 +379,7 @@
     }).then(function (res) {
       if (!res || !res.ok) throw new Error('上传失败');
       var im = document.createElement('img');
-      im.src = '/cast/latest?t=' + res.version;
+      im.src = 'cast/latest?t=' + res.version;
       shots.insertBefore(im, shots.firstChild);
       while (shots.children.length > 12) shots.removeChild(shots.lastChild);
     });

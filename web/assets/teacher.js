@@ -16,6 +16,8 @@
     strokes: [],
     cur: null,
     castTimer: null,
+    autoExit: true,     // 云服务器常驻模式下为 false：下课不退出、由浏览器下载导出包
+    endShown: false,
     t1Page: 1        // 辨光 iframe 当前协议页号（1–4），标题行灯泡据此切换行为
   };
 
@@ -109,7 +111,7 @@
     });
     ensureLoaded(task);
     markTab(task);
-    post('/api/view', { view: task });
+    post('api/view', { view: task });
   }
 
   /* ---------------- 辨光第 2/3/4 页：标题行右端的 💡 ----------------
@@ -184,7 +186,7 @@
     });
     var si = $('#secIntro');
     if (si) si.classList.add('on');
-    post('/api/view', { view: null });        // 学生端：已上课但当前页为空 = 停在导入，平板同步看地球
+    post('api/view', { view: null });        // 学生端：已上课但当前页为空 = 停在导入，平板同步看地球
     if ($('#tEmpty')) $('#tEmpty').style.display = 'none';
     Array.prototype.forEach.call(document.querySelectorAll('.t-tab[data-view]'), function (b) {
       b.classList.remove('active');
@@ -222,7 +224,7 @@
     unloadIntro();
     if ($('#tEmpty')) $('#tEmpty').style.display = 'flex';
     markTab(null);
-    post('/api/view', { view: null });
+    post('api/view', { view: null });
   }
 
   function markTab(task) {
@@ -333,7 +335,7 @@
     if (!bar) return;
     bar.innerHTML = '';
     bar.classList.remove('show');
-    fetch('/api/saves?t=' + task + '&g=' + g, { cache: 'no-store' })
+    fetch('api/saves?t=' + task + '&g=' + g, { cache: 'no-store' })
       .then(function (r) { return r.json(); })
       .then(function (d) {
         var items = (d && d.items) || [];
@@ -357,7 +359,7 @@
   function showShot(task, g, i) {
     var ov = $('#shotView'), img = $('#shotViewImg');
     if (!ov || !img) return;
-    img.src = '/api/saveShot?t=' + task + '&g=' + g + '&i=' + i + '&_=' + Date.now();
+    img.src = 'api/saveShot?t=' + task + '&g=' + g + '&i=' + i + '&_=' + Date.now();
     ov.classList.add('show');
   }
 
@@ -397,7 +399,7 @@
       var b = document.createElement('b');
       b.textContent = '第 ' + g + ' 组';
       var img = document.createElement('img');
-      img.src = '/api/shot?t=' + task + '&g=' + g + '&_=' + Date.now();
+      img.src = 'api/shot?t=' + task + '&g=' + g + '&_=' + Date.now();
       img.alt = '第 ' + g + ' 组';
       cell.appendChild(b);
       cell.appendChild(img);
@@ -531,6 +533,11 @@
   var bootDone = false;      // 刷新/重开程序后：课停在导入 → 大屏自动回到导入页
   function render(st) {
     S.st = st;
+    if (typeof st.autoExit === 'boolean') S.autoExit = st.autoExit;
+    if (S.endShown) {
+      if (!st.finished) location.reload();   // 云服务器上开始新一课：自动回到大屏
+      return;
+    }
     if (!bootDone) {
       bootDone = true;
       if (st.started && !st.view && !st.finished && document.body.classList.contains('home')) {
@@ -564,10 +571,24 @@
     renderGroups();
 
     if (st.finished) {
+      if (S.endShown) return;
+      S.endShown = true;
+      var stay = S.autoExit === false;
       document.body.innerHTML = '<div style="display:flex;height:100vh;align-items:center;justify-content:center;' +
         'flex-direction:column;background:#0b0f16;color:#8FA8C8;font:20px/1.8 system-ui">' +
         '<div style="font-size:34px;color:#7EE0B8;margin-bottom:12px">本节课已结束</div>' +
-        '<div>数据已导出，程序会自动关闭</div></div>';
+        '<div>' + (stay ? '数据已导出，服务继续运行' : '数据已导出，程序会自动关闭') + '</div>' +
+        (stay ? '<button id="newLessonBtn" style="margin-top:18px;padding:10px 26px;font-size:18px;' +
+          'border:0;border-radius:10px;background:#2f6df6;color:#fff;cursor:pointer">开始新一课</button>' : '') +
+        '</div>';
+      var nb = $('#newLessonBtn');
+      if (nb) nb.addEventListener('click', function () {
+        nb.disabled = true;
+        post('api/start', { started: true }).then(function () {
+          S.endShown = false;
+          location.reload();
+        });
+      });
     }
   }
 
@@ -582,7 +603,7 @@
       try { if (ctl) ctl.abort(); } catch (e) {}
       again(600);                       // 请求卡住也要继续轮询，不能停
     }, 4000);
-    fetch('/api/state', { cache: 'no-store', signal: ctl ? ctl.signal : undefined })
+    fetch('api/state', { cache: 'no-store', signal: ctl ? ctl.signal : undefined })
       .then(function (r) { return r.json(); })
       .then(function (st) {
         if (st && typeof st === 'object') {
@@ -604,7 +625,9 @@
 
   function connectWS() {
     var proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
-    try { ws = new WebSocket(proto + location.host + '/ws'); }
+    // 支持反向代理前缀（例如 /classroom/）：WebSocket 跟页面同前缀。
+    var wsPath = location.pathname.replace(/[^/]*$/, '') + 'ws';
+    try { ws = new WebSocket(proto + location.host + wsPath); }
     catch (e) { setTimeout(connectWS, 2000); return; }
     ws.onopen = function () { wsOk = true; wsRetry = 0; };
     ws.onmessage = function (ev) {
@@ -673,8 +696,8 @@
   }
 
   function reupload() {
-    post('/api/annot', { op: 'clear' }).then(function () {
-      S.strokes.forEach(function (s) { post('/api/annot', { op: 'add', stroke: s }); });
+    post('api/annot', { op: 'clear' }).then(function () {
+      S.strokes.forEach(function (s) { post('api/annot', { op: 'add', stroke: s }); });
     });
   }
 
@@ -741,11 +764,11 @@
       redraw();
     });
     ACV.addEventListener('pointerup', function () {
-      if (S.cur && S.cur.pts.length >= 2) post('/api/annot', { op: 'add', stroke: S.cur });
+      if (S.cur && S.cur.pts.length >= 2) post('api/annot', { op: 'add', stroke: S.cur });
       S.cur = null;
     });
     ACV.addEventListener('pointerleave', function () {
-      if (S.cur && S.cur.pts.length >= 2) post('/api/annot', { op: 'add', stroke: S.cur });
+      if (S.cur && S.cur.pts.length >= 2) post('api/annot', { op: 'add', stroke: S.cur });
       S.cur = null;
     });
 
@@ -753,9 +776,9 @@
       b.addEventListener('click', function () {
         var act = b.getAttribute('data-annot');
         if (act === 'undo') {
-          S.strokes.pop(); redraw(); post('/api/annot', { op: 'undo' });
+          S.strokes.pop(); redraw(); post('api/annot', { op: 'undo' });
         } else if (act === 'clear') {
-          S.strokes = []; redraw(); post('/api/annot', { op: 'clear' });
+          S.strokes = []; redraw(); post('api/annot', { op: 'clear' });
         } else if (act === 'erase') {
           S.erase = !S.erase;
           b.classList.toggle('on', S.erase);
@@ -811,13 +834,13 @@
     $('#castLayer').classList.remove('show');
     var img = $('#castLiveImg');
     if (img) img.removeAttribute('src');
-    if (stop) post('/api/castAsk', { action: 'stop' });
+    if (stop) post('api/castAsk', { action: 'stop' });
     if (S.castTimer) { clearTimeout(S.castTimer); S.castTimer = null; }
   }
 
   function pollCast() {
     if (!$('#castLayer').classList.contains('show')) return;
-    fetch('/api/castInfo', { cache: 'no-store' }).then(function (r) { return r.json(); })
+    fetch('api/castInfo', { cache: 'no-store' }).then(function (r) { return r.json(); })
       .then(function (d) {
         var online = !!(d && d.online);
         var status = $('#castStatus'), txt = $('#castStatusTxt');
@@ -827,7 +850,7 @@
         $('#castGuide').classList.toggle('hide', online);
         if (online) {
           var img = $('#castLiveImg');
-          if (img && !img.getAttribute('src')) img.src = '/cast/stream?t=' + Date.now();
+          if (img && !img.getAttribute('src')) img.src = 'cast/stream?t=' + Date.now();
         }
         var addr = $('#castAddr'), httpsEl = $('#castHttps');
         if (addr && d) addr.textContent = (d.http || '').replace('http://', '');
@@ -837,7 +860,7 @@
   }
 
   function initCast() {
-    $('#castBtn').addEventListener('click', function () { openCast(); post('/api/castAsk', { action: 'start' }); });
+    $('#castBtn').addEventListener('click', function () { openCast(); post('api/castAsk', { action: 'start' }); });
     $('#castClose').addEventListener('click', function () { closeCast(true); });
     $('#castBack').addEventListener('click', function () { closeCast(true); });
     document.addEventListener('keydown', function (e) {
@@ -867,7 +890,12 @@
     });
 
     $('#finishBtn').addEventListener('click', function () {
-      fetch('/api/finishInfo').then(function (r) { return r.json(); }).then(function (d) {
+      fetch('api/finishInfo').then(function (r) { return r.json(); }).then(function (d) {
+        if (d && typeof d.autoExit === 'boolean') S.autoExit = d.autoExit;
+        var stay = S.autoExit === false;
+        var dl = $('#finDirLabel'), di = $('#finDir');
+        if (dl) dl.style.display = stay ? 'none' : '';
+        if (di) di.style.display = stay ? 'none' : '';
         $('#finDir').value = (d && d.defaultDir) || '';
         var ci = (d && d.classInfo) || {};
         $('#finSchool').value = ci.school || '';
@@ -880,14 +908,25 @@
       var tip = $('#finishTip');
       tip.className = 'dlg-tip';
       tip.textContent = '正在导出…';
-      post('/api/finish', {
+      post('api/finish', {
         school: $('#finSchool').value,
         className: $('#finClass').value,
         teacher: $('#finTeacher').value,
         dir: $('#finDir').value
       }).then(function (r) {
         if (r && r.ok) {
-          tip.textContent = '已保存到：' + (r.target || '桌面') + '（程序 9 秒后关闭）';
+          if (S.autoExit === false) {
+            // 云服务器模式：文件在服务器上，直接让浏览器下载导出包。
+            tip.textContent = '已导出，正在开始下载…';
+            var a = document.createElement('a');
+            a.href = 'api/export.zip';
+            a.download = '';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+          } else {
+            tip.textContent = '已保存到：' + (r.dir || '桌面') + '（程序 9 秒后关闭）';
+          }
         } else {
           tip.className = 'dlg-tip bad';
           tip.textContent = '导出失败：' + ((r && r.error) || '未知错误');
@@ -904,8 +943,8 @@
     if (sv) sv.addEventListener('click', function (e) { if (e.target === sv) sv.classList.remove('show'); });
 
     $('#startLessonBtn').addEventListener('click', function () {
-      post('/api/start', { started: true }).then(function () {
-        return post('/api/pause', { paused: true });      // 发布后先锁住，老师点「继续任务」才放行
+      post('api/start', { started: true }).then(function () {
+        return post('api/pause', { paused: true });      // 发布后先锁住，老师点「继续任务」才放行
       }).then(function () { showIntro(); });        // 开始上课 → 先进入「导入」
     });
     $('#homeBtn').addEventListener('click', showHome);
@@ -915,13 +954,13 @@
     });
     $('#acceptBtn').addEventListener('click', function () {
       var paused = !(S.st && S.st.paused);
-      post('/api/pause', { paused: paused }).then(function () {
+      post('api/pause', { paused: paused }).then(function () {
         toast(paused ? '已暂停，学生端锁住了' : '继续任务，学生可以作答');
         if (!paused) clearPicked();
       });
     });
     $('#kickAllBtn').addEventListener('click', function () {
-      post('/api/kick', {}).then(function () { toast('已全部退回重选'); });
+      post('api/kick', {}).then(function () { toast('已全部退回重选'); });
     });
     ['#homeQrBtn', '#headQrBtn'].forEach(function (sel) {
       var b = $(sel);
@@ -964,7 +1003,7 @@
     if (!h || !h.firstChild || h.firstChild.nodeType !== 3) return;
     h.firstChild.nodeValue = T1_H2[d.page];
     // 翻页上报服务端，学生端据此同步（失败只警告，不重试，靠下次状态广播纠偏）
-    post('/api/page', { page: d.page }).then(function (r) {
+    post('api/page', { page: d.page }).then(function (r) {
       if (!r || !r.ok) console.warn('[task1-page] 上报失败', r);
     });
   });

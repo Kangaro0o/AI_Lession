@@ -79,6 +79,7 @@ func New(cfg Config) (*Server, error) {
 		qr:  qr.New(),
 		hub: newHub(),
 	}
+	s.mgr.SetAutoExit(cfg.AutoExit)
 	s.mgr.SetOnChange(func(viewJSON []byte) {
 		s.hub.broadcast(viewJSON)
 	})

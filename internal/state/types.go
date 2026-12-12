@@ -73,6 +73,7 @@ type State struct {
 	ClassInfo   ClassInfo                         `json:"classInfo"`
 	ClassID     int                               `json:"classId"`
 	Finished    bool                              `json:"finished"`
+	AutoExit    bool                              `json:"autoExit"`
 	Round       int                               `json:"round"`
 	Rounds      map[string]map[string]*Submission `json:"rounds"`
 	// TaskPage is the current page (1-4) of the task1 (辨光) courseware,
@@ -196,6 +197,7 @@ type StateView struct {
 	ClassInfo   ClassInfo                         `json:"classInfo"`
 	ClassID     int                               `json:"classId"`
 	Finished    bool                              `json:"finished"`
+	AutoExit    bool                              `json:"autoExit"`
 	Round       int                               `json:"round"`
 	Rounds      map[string]map[string]*Submission `json:"rounds"`
 	TaskPage    int                               `json:"taskPage"`
@@ -260,6 +262,7 @@ func (s State) ToView() StateView {
 		ClassInfo:   s.ClassInfo,
 		ClassID:     s.ClassID,
 		Finished:    s.Finished,
+		AutoExit:    s.AutoExit,
 		Round:       s.Round,
 		Rounds:      rounds,
 		TaskPage:    s.TaskPage,

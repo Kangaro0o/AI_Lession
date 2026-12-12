@@ -231,6 +231,23 @@ macOS：首次运行选择“允许接受传入网络连接”；若误点拒绝
 
 手机浏览器打开 `https://<IP>:8443/cast` 时，第一次会提示证书不受信任（自签证书）。按手机浏览器提示选择“高级 → 继续前往”即可。证书保存在 `data/cast-cert.pem` 和 `data/cast-key.pem`，重启复用；删除后会自动重新生成。
 
+## 云服务器部署（Linux）
+
+线上部署：<https://ai-lession.xiaomanjizhang.top/teacher>（学生入口为根路径 `/`，手机投屏 `/cast`）。
+
+云上不再使用局域网 IP：用 `-public-url` 指定公网地址，二维码、学生入口和投屏地址都改用它；同时关闭下课自动退出，由 Caddy 提供 HTTPS 并反向代理到本机 8100。完整步骤和 systemd/Caddy 配置见 [deploy/README.md](deploy/README.md)。
+
+关键区别：
+
+| 场景 | 局域网（默认） | 云服务器 |
+| --- | --- | --- |
+| 学生地址 | 教师机局域网 IP | `-public-url` 指定的域名 |
+| HTTPS | 自签证书（手机需点“继续前往”） | Caddy 自动申请真证书 |
+| 下课 | 约 9 秒后进程退出 | `-no-auto-exit` 常驻，可连续上课 |
+| 数据 | 教师电脑本地 | 服务器 `/var/lib/classroom/` |
+
+云上“下课”只导出数据并重置课堂，不影响服务进程；结束页可点“开始新一课”继续，学生端会自动刷新。
+
 ## 构建与测试（开发者）
 
 ```sh
@@ -252,14 +269,17 @@ make test
 命令行参数（日常使用不需要）：
 
 ```
--port            HTTP 端口，默认自动选择 8100–8110
--https-port      HTTPS 端口，默认自动选择 8443–8453
--data            数据目录，默认可执行文件旁的 data/
--photos          截图目录，默认可执行文件旁的 photos/
--no-open         启动后不自动打开浏览器
--no-https        不启动 HTTPS 投屏端口
--no-single-check 跳过“已有实例”检测
--no-auto-exit    下课导出后不自动退出
+-port             HTTP 端口，默认自动选择 8100–8110
+-https-port       HTTPS 端口，默认自动选择 8443–8453
+-listen           监听地址，默认 0.0.0.0；云服务器用 127.0.0.1
+-public-url       学生访问和二维码使用的公网地址，如 https://ai-lession.xiaomanjizhang.top
+-public-https-url 手机投屏使用的公网 HTTPS 地址，默认由 -public-url 推导
+-data             数据目录，默认可执行文件旁的 data/
+-photos           截图目录，默认可执行文件旁的 photos/
+-no-open          启动后不自动打开浏览器
+-no-https         不启动 HTTPS 投屏端口
+-no-single-check  跳过“已有实例”检测
+-no-auto-exit     下课导出后不自动退出
 ```
 
 测试：

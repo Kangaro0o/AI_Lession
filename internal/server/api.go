@@ -53,6 +53,7 @@ func (s *Server) handleAPI(w http.ResponseWriter, r *http.Request) {
 				"defaultDir": s.defaultSaveDir(),
 				"title":      "光源",
 				"classInfo":  s.mgr.View().ClassInfo,
+				"autoExit":   s.cfg.AutoExit,
 			})
 		})
 	case "/api/finish":
