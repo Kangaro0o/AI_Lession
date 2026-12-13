@@ -2,211 +2,226 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="icon" href="data:,">
 <title>任务三 · 给钢丝通电</title>
 <style>
-  *{box-sizing:border-box;margin:0;padding:0;}
+  /* ================= 基础版式：浅色画框 ================= */
+  :root{
+    --bg:#F7F8F2;
+    --panel:#FBFCF8;
+    --ink:#2C332B;
+    --muted:#6C7768;
+    --line:#D8E2D2;
+    --green:#7FB36A;
+    --green-deep:#4F8A45;
+    --wire-red:#D22E27;
+  }
+  *{box-sizing:border-box;}
+  [hidden]{display:none !important;}
   html,body{height:100%;}
   body{
-    overflow:hidden; background:radial-gradient(120% 95% at 50% 0%, #16304d 0%, #0b1728 48%, #050a12 100%);
-    color:#E8F0FB;
+    margin:0; overflow:hidden;
+    background:
+      radial-gradient(120% 90% at 50% 0%, #FDFEFB 0%, #F5F8EF 52%, #EDF2E7 100%);
+    color:var(--ink);
     font-family:"PingFang SC","Microsoft YaHei","Hiragino Sans GB",system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased;
   }
-  /* 画面尺寸单位：字号、间距跟着课件区域等比缩放 */
-  .stage{width:100%;height:100%;container-type:size;}
-  .sheet{height:100%; display:flex; flex-direction:column; padding:3.6cqh 2.8cqw 3cqh;}
-
-  /* 材料行（文案保持原样） */
-  .mat{
-    flex:0 0 auto; align-self:center; max-width:96%;
-    margin:0 0 1.8cqh; padding:1.1cqh 2.4cqw;
-    background:linear-gradient(180deg,rgba(23,39,62,.92),rgba(12,22,38,.92));
-    color:#E8F0FB; text-align:center;
-    border:1px solid rgba(110,160,230,.22); border-radius:999px;
-    box-shadow:0 10px 30px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.05);
-    font-size:min(3.4cqh, 2cqw); font-weight:700; line-height:1.4;
+  .page{
+    height:100%;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    padding:12px 16px;
   }
-
-  /* 主体：左互动台 + 右参考图/状态/重置 */
-  .board{flex:1 1 auto; min-height:0; display:flex; gap:2cqw;}
-  .lab{flex:1 1 auto; min-width:0; min-height:0; display:flex; flex-direction:column; gap:1.2cqh; position:relative;}
-
-  .sand{
-    flex:1 1 auto; min-height:0; position:relative; overflow:hidden;
-    border-radius:2.2cqh; border:1px solid #DFBE8E;
-    background-color:#F0D2A4;
-    background-image:
-      radial-gradient(circle at 20% 30%, rgba(255,255,255,.38) 0 1.6px, transparent 2.2px),
-      radial-gradient(circle at 70% 60%, rgba(120,80,40,.13) 0 1.3px, transparent 1.9px),
-      radial-gradient(circle at 45% 85%, rgba(255,255,255,.22) 0 1.8px, transparent 2.4px);
-    background-size:19px 19px, 13px 13px, 23px 23px;
-    box-shadow:inset 0 3px 14px rgba(120,80,40,.18), inset 0 -6px 18px rgba(120,80,40,.10);
+  /* 画框按 16:9 等比，同时受宽度和高度双重约束，保证完整显示 */
+  .shell{
+    width:min(92vw, 1600px, calc((100vh - 104px) * 16 / 9));
+    display:flex; flex-direction:column; gap:8px;
   }
-  .sand::before{
-    content:""; position:absolute; inset:0; pointer-events:none;
-    background:linear-gradient(180deg,rgba(255,255,255,.16),transparent 35%);
+  .bar{
+    flex:0 0 auto; display:flex; align-items:center; gap:14px;
+    min-height:32px; padding:0 4px;
   }
-  .sand.lit::after{
-    content:""; position:absolute; inset:0; pointer-events:none;
-    background:radial-gradient(circle at 57% 52%, rgba(255,176,64,.34), transparent 46%);
+  .ttl{
+    flex:0 0 auto; display:flex; align-items:center; gap:9px;
+    font-size:19px; font-weight:800; letter-spacing:.02em; white-space:nowrap;
   }
-  .sandLabel,.trayLabel{
-    position:absolute; font-size:clamp(10px,1.6cqh,13px); letter-spacing:.12em;
-    color:#E6EFFA; background:rgba(8,14,24,.62); border-radius:5px; padding:1px 6px;
-    pointer-events:none; user-select:none;
+  .ttl::before{
+    content:""; width:9px; height:9px; border-radius:50%;
+    background:var(--green); box-shadow:0 0 0 4px rgba(127,179,106,.18);
   }
-  .sandLabel{left:10px; top:8px;}
-  .trayLabel{left:auto; right:10px; top:6px; z-index:6;}
-
-  /* 电源位 */
-  .slot{
-    position:absolute; left:14%; top:50%; transform:translate(-50%,-50%);
-    width:16%; height:30%; min-width:86px; min-height:64px;
-    border:2px dashed rgba(138,180,255,.55); border-radius:14px;
-    background:rgba(6,10,18,.72);
-    display:flex; align-items:flex-end; justify-content:center; padding-bottom:4px;
-    color:#DCE9F7; font-size:clamp(10px,1.6cqh,13px); font-weight:700;
-    pointer-events:none;
+  .hint{
+    flex:1 1 auto; min-width:0; text-align:center;
+    font-size:14px; color:var(--muted); font-weight:500;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
   }
-
-  /* + / − 接线柱 */
-  .terminals{display:none; position:absolute; inset:0; pointer-events:none;}
-  .terminals.show{display:block;}
-  .terminal{
-    position:absolute; width:34px; height:34px; border-radius:50%;
-    display:flex; align-items:center; justify-content:center;
-    font-size:20px; font-weight:800; color:#fff;
-    border:2px solid rgba(0,0,0,.28); box-shadow:0 3px 8px rgba(80,40,10,.3);
-  }
-  .terminal.plus{left:25%; top:41%; transform:translate(-50%,-50%); background:#D9452F;}
-  .terminal.minus{left:25%; top:59%; transform:translate(-50%,-50%); background:#33302E;}
-
-  .wireAnchor{position:absolute; left:57%; top:52%; width:2px; height:2px;}
-
-  /* 导线（鳄鱼夹到钢丝两端的弧线） */
-  .cables{position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:1;}
-
-  /* 材料区 */
-  .tray{
-    flex:0 0 24%; min-height:112px; max-height:190px; position:relative;
-    background:linear-gradient(180deg,rgba(23,39,62,.92),rgba(12,22,38,.92));
-    border:1px solid rgba(110,160,230,.22); border-radius:1.8cqh;
-    box-shadow:0 10px 30px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.05);
-  }
-
-  /* 可拖材料层：铺满互动台，材料绝对定位 */
-  .pieces{position:absolute; inset:0; pointer-events:none; z-index:5;}
-  .piece{
-    position:absolute; transform:translate(-50%,-50%);
-    pointer-events:auto; touch-action:none; cursor:grab;
-    user-select:none; -webkit-user-select:none;
-    transition:filter .15s ease;
-  }
-  .piece.drag{z-index:30; cursor:grabbing; filter:drop-shadow(0 10px 12px rgba(80,40,10,.28));}
-  .tag{
-    position:absolute; left:50%; bottom:-15px; transform:translateX(-50%);
-    font-size:10px; line-height:1.2; color:#E8F0FB; white-space:nowrap;
-    background:rgba(8,14,24,.82); border:1px solid rgba(138,180,255,.26);
-    border-radius:5px; padding:0 4px;
-    pointer-events:none;
-  }
-
-  /* 电池 */
-  .battery{width:56px; height:46px; display:flex; align-items:center; justify-content:center;}
-  .battery .cap{width:7px; height:11px; border-radius:2px; background:#7A4A12; margin-right:-3px; z-index:1;}
-  .battery .body{
-    width:42px; height:24px; border-radius:6px; border:2px solid #7A4A12;
-    background:linear-gradient(180deg,#FFD66E,#E9A93C);
-    box-shadow:inset 0 2px 0 rgba(255,255,255,.45);
-  }
-  .battery.attached .body{box-shadow:inset 0 2px 0 rgba(255,255,255,.45), 0 0 0 2px rgba(255,214,110,.55);}
-  .battery.attached .tag{display:none;}
-  /* 装进电池盒后立在盒子上沿，避免盖住盒心（拖盒子时不会误抓电池） */
-  .battery.attached{transform:translate(-50%, calc(-50% - 38px));}
-
-  /* 电池盒 */
-  .box{width:80px; height:58px; display:flex; align-items:center; justify-content:center;}
-  .box .body{
-    width:72px; height:46px; border-radius:9px; position:relative;
-    background:linear-gradient(180deg,rgba(27,44,68,.95),rgba(14,25,42,.95));
-    border:2px solid #5C7FAE;
-    box-shadow:inset 0 -4px 0 rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.08);
-    display:flex; align-items:center; justify-content:center;
-  }
-  .box .pm{font-size:13px; font-weight:800; color:#FFB08A; letter-spacing:4px;}
-  .box.filled .body{background:linear-gradient(180deg,rgba(84,60,26,.62),rgba(42,30,14,.66)); border-color:#B9834B;}
-  .box.powered .body{border-color:#E06A3A; box-shadow:inset 0 1px 0 rgba(255,255,255,.10), 0 0 0 3px rgba(224,106,58,.26);}
-  .box.powered .tag{display:none;}
-
-  /* 细钢丝 */
-  .wire{width:98px; height:46px;}
-  .wire .wireLine{
-    position:absolute; left:3px; right:3px; top:50%; height:9px; transform:translateY(-50%);
-    border-radius:5px; border:1px solid #8A755C;
-    background:linear-gradient(90deg,#C7B299,#9C8870,#C7B299);
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.4);
-  }
-  .wire.in-sand{width:clamp(140px, 30%, 420px);}
-  .wire.in-sand .wireLine{height:11px;}
-  .wire .wireEndpoint{display:none; position:absolute; top:50%; width:11px; height:11px; border-radius:50%;
-    transform:translate(-50%,-50%); background:#6B5B49; border:2px solid #B9CBE4; z-index:2;}
-  .wire .wireEndpoint.left{left:1px;}
-  .wire .wireEndpoint.right{left:calc(100% - 1px);}
-  .wire.in-sand .wireEndpoint{display:block;}
-  .wire .halo{
-    position:absolute; inset:-22px -6px; border-radius:50%; opacity:0; pointer-events:none;
-    background:radial-gradient(ellipse at center,rgba(255,170,70,.55),transparent 66%);
-    transition:opacity .25s ease;
-  }
-  .wire.lit .halo{opacity:1;}
-  .wire.lit .wireLine{
-    border-color:#FFB347;
-    background:linear-gradient(90deg,#FF7A1A,#FFD27A,#FFF8E1,#FFD27A,#FF7A1A);
-    box-shadow:0 0 16px #FFB347, 0 0 38px rgba(255,140,40,.85);
-    animation:heat 1.3s ease-in-out infinite;
-  }
-  @keyframes heat{0%,100%{filter:brightness(1);}50%{filter:brightness(1.35);}}
-  @media (prefers-reduced-motion: reduce){ .wire.lit .wireLine{animation:none;} }
-
-  /* 鳄鱼夹 */
-  .clip{width:54px; height:48px; display:flex; align-items:center; justify-content:center;}
-  .clip .clipBody{position:relative; width:32px; height:18px; border-radius:5px 11px 11px 5px; border:2px solid #8E1B1B;}
-  .clip .clipBody::before{content:""; position:absolute; left:-12px; top:4px; width:13px; height:3px; border-radius:2px; background:#8C8C8C; transform:rotate(16deg); box-shadow:0 7px 0 #8C8C8C;}
-  .clip .clipBody::after{content:""; position:absolute; right:-11px; top:50%; width:12px; height:4px; border-radius:2px; background:currentColor; transform:translateY(-50%);}
-  .clip.red{color:#C62828;}
-  .clip.red .clipBody{background:linear-gradient(180deg,#FF6B5E,#C62828);}
-  .clip.black{color:#1C1C1C;}
-  .clip.black .clipBody{background:linear-gradient(180deg,#555,#1C1C1C); border-color:#000;}
-  .clip.attached .clipBody{box-shadow:0 0 0 2px rgba(255,255,255,.8), 0 0 0 4px rgba(217,83,43,.25);}
-
-  /* 右侧参考图 / 状态 / 重置 */
-  .side{flex:0 0 20%; min-width:0; display:flex; flex-direction:column; justify-content:flex-start; gap:1.2cqh; min-height:0;}
-  .pic{
-    flex:0 0 auto; width:100%; display:flex; align-items:center; justify-content:center;
-    background:linear-gradient(180deg,rgba(23,39,62,.92),rgba(12,22,38,.92));
-    border:1px solid rgba(110,160,230,.22); border-radius:1.6cqh; overflow:hidden; padding:6px;
-  }
-  .pic img{max-width:100%; max-height:26cqh; width:auto; height:auto; object-fit:contain; display:block; border-radius:8px;}
-  .status{
-    flex:0 0 auto; padding:10px 12px; border-radius:14px;
-    background:linear-gradient(180deg,rgba(23,39,62,.94),rgba(12,22,38,.94));
-    border:1px solid rgba(110,160,230,.26); color:#CFE2F5;
-    font-size:clamp(12px,1.9cqh,16px); font-weight:700; line-height:1.45;
-    box-shadow:0 10px 24px rgba(0,0,0,.32), inset 0 1px 0 rgba(255,255,255,.06);
-  }
-  .status.ok{background:linear-gradient(180deg,rgba(96,62,20,.72),rgba(48,32,12,.78)); border-color:rgba(255,196,110,.45); color:#FFD9A0;}
   #resetBtn{
-    flex:0 0 auto; height:44px; border-radius:999px; cursor:pointer;
-    border:1px solid #2E4467; background:rgba(20,34,56,.9); color:#CFE2F5;
-    font:800 15px/1 "PingFang SC","Microsoft YaHei",sans-serif;
-    box-shadow:0 10px 24px rgba(0,0,0,.32), inset 0 1px 0 rgba(255,255,255,.06);
-    transition:background .15s ease, border-color .15s ease;
+    flex:0 0 auto; height:36px; padding:0 18px; border-radius:999px;
+    border:1px solid #CFDBC8; background:#FFFFFF; color:#425039;
+    font:700 14px/1 "PingFang SC","Microsoft YaHei",sans-serif;
+    cursor:pointer; box-shadow:0 4px 12px rgba(80,100,60,.08);
+    transition:background .15s ease, border-color .15s ease, transform .12s ease;
   }
-  #resetBtn:hover{background:rgba(34,54,84,.95); border-color:rgba(110,160,230,.45);}
-  #resetBtn:focus-visible{outline:2px solid rgba(138,180,255,.85); outline-offset:2px;}
+  #resetBtn:hover{background:#F2F7ED; border-color:#B8C9AE;}
+  #resetBtn:active{transform:translateY(1px);}
+  #resetBtn:focus-visible{outline:2px solid rgba(79,138,69,.55); outline-offset:2px;}
 
-  /* 右上角灯泡（放在批注工具条下方，避免遮挡） */
+  /* 画框本体 */
+  .frame{
+    flex:0 0 auto; width:100%; aspect-ratio:16 / 9;
+    padding:0; border-radius:20px; overflow:hidden;
+    background:linear-gradient(180deg,#FDFEFB 0%,#F7FAF2 100%);
+    border:1px solid var(--line);
+    box-shadow:
+      0 22px 48px rgba(62,82,52,.15),
+      0 3px 8px rgba(62,82,52,.06),
+      inset 0 1px 0 rgba(255,255,255,.95);
+  }
+  .stage{
+    position:relative; width:100%; height:100%;
+    overflow:hidden; border-radius:19px;
+    background:
+      radial-gradient(90% 80% at 50% 40%, #FCFDF9 0%, #F6F8F0 70%, #F0F4EA 100%);
+    user-select:none; -webkit-user-select:none;
+    touch-action:none;
+  }
+  /* 画框里极淡的网格，帮助判断“摆在沙盘上”的位置，不喧宾夺主 */
+  .stage::before{
+    content:""; position:absolute; inset:0; pointer-events:none; z-index:0;
+    background-image:
+      linear-gradient(rgba(127,150,112,.045) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(127,150,112,.045) 1px, transparent 1px);
+    background-size:5% 5%;
+    -webkit-mask-image:radial-gradient(80% 80% at 50% 50%, #000 35%, transparent 100%);
+            mask-image:radial-gradient(80% 80% at 50% 50%, #000 35%, transparent 100%);
+  }
+
+  /* 图层顺序：背景 → 埋在沙下的红色导线 → 沙盘 → 钢丝 → 鳄鱼夹头 → 电池盒 */
+  .wires{
+    position:absolute; inset:0; width:100%; height:100%;
+    z-index:2; pointer-events:none; overflow:visible;
+  }
+  .piece{
+    position:absolute; display:block; max-width:none;
+    transform-origin:0 0;
+    user-select:none; -webkit-user-select:none;
+    -webkit-user-drag:none;
+    touch-action:none; cursor:grab;
+    will-change:left, top;
+  }
+  .piece.dragging{
+    z-index:60 !important; cursor:grabbing;
+  }
+  .piece.dragging:not(.clip-piece){
+    filter:drop-shadow(0 14px 16px rgba(60,76,50,.30));
+  }
+
+  #tray{ z-index:3; width:50%; transform:translate(-50%,-50%); filter:drop-shadow(0 12px 12px rgba(60,80,50,.16)); }
+  /* 钢丝：压暗 + 深色描边，放在浅色沙面上也能一眼看到 */
+  #steel{
+    z-index:4; width:20%; transform:translate(-50%,-50%);
+    filter:
+      drop-shadow(0 0 1.5px rgba(22,22,20,.9))
+      drop-shadow(0 1px 2px rgba(40,40,30,.55))
+      brightness(.66) contrast(1.5);
+  }
+  /* 跟着钢丝走的小标签，帮助在沙面上定位 */
+  .steel-tag{
+    position:absolute; z-index:8;
+    transform:translate(-50%,-100%);
+    padding:2px 9px; border-radius:999px;
+    background:rgba(255,255,255,.9);
+    border:1px solid rgba(70,76,66,.28);
+    color:#3F463C; font-size:13px; font-weight:800; line-height:1.45;
+    letter-spacing:.04em; white-space:nowrap;
+    box-shadow:0 2px 6px rgba(55,65,45,.14);
+    pointer-events:none;
+  }
+  #battery{ z-index:6; width:40%; transform:translate(-50%,-50%); filter:drop-shadow(0 7px 7px rgba(55,75,45,.18)); }
+
+  /* 钢丝发红发热：叠在钢丝图片上方、夹头下方 */
+  .heat{
+    position:absolute; inset:0; width:100%; height:100%;
+    z-index:4; pointer-events:none; overflow:visible;
+  }
+  .heat.on{ animation:heatPulse 1.25s ease-in-out infinite; }
+  @keyframes heatPulse{
+    0%,100%{ opacity:.92; }
+    50%{ opacity:1; }
+  }
+
+  /* 鳄鱼夹：外层负责定位和旋转，图片负责显示；右上/左上小圆钮用来转方向 */
+  .clip-piece{
+    z-index:5; width:10.5%;
+    transform-origin:0 0;
+    touch-action:none;
+  }
+  .clip-img{
+    display:block; width:100%; height:auto;
+    user-select:none; -webkit-user-select:none; -webkit-user-drag:none;
+    filter:drop-shadow(0 3px 4px rgba(55,70,45,.26));
+    transition:filter .16s ease;
+  }
+  .clip-piece.dragging, .clip-piece.rotating{ z-index:60 !important; }
+  .clip-piece.dragging .clip-img, .clip-piece.rotating .clip-img{
+    filter:drop-shadow(0 12px 14px rgba(60,76,50,.30));
+  }
+  .clip-piece.snapped .clip-img{ filter:drop-shadow(0 0 8px rgba(74,160,85,.85)); }
+  .clip-piece.pulse .clip-img{ animation:clipPulse .38s ease; }
+  @keyframes clipPulse{
+    0%{ filter:drop-shadow(0 0 0 rgba(74,160,85,0)); }
+    45%{ filter:drop-shadow(0 0 14px rgba(74,160,85,.95)); }
+    100%{ filter:drop-shadow(0 0 8px rgba(74,160,85,.85)); }
+  }
+
+  /* 旋转钮独立成层：z-index 高于电池盒和夹头，透明区域也不会挡住它 */
+  .handle-layer{
+    position:absolute; inset:0; z-index:55;
+    pointer-events:none; opacity:0;
+  }
+  .handle-layer.ready{ opacity:1; transition:opacity .15s ease; }
+  .rot-handle{
+    position:absolute; width:24px; height:24px; padding:0; border-radius:50%;
+    transform:translate(-50%,-50%);
+    display:flex; align-items:center; justify-content:center;
+    background:rgba(255,255,255,.94); border:1px solid #CFDAC8;
+    color:#4C6B42; font:800 14px/1 "PingFang SC","Microsoft YaHei",sans-serif;
+    box-shadow:0 3px 8px rgba(60,80,50,.20);
+    cursor:grab; touch-action:none; pointer-events:auto;
+  }
+  /* 透明扩大一圈，手指也容易按到 */
+  .rot-handle::before{ content:""; position:absolute; inset:-9px; border-radius:50%; }
+  .rot-handle:hover{ background:#F2F7ED; border-color:#B8C9AE; }
+  .rot-handle:active{ cursor:grabbing; }
+  .rot-handle:focus-visible{ outline:2px solid rgba(79,138,69,.6); outline-offset:2px; }
+
+  /* 底部状态 */
+  .foot{ flex:0 0 auto; display:flex; justify-content:center; padding:2px 0; }
+  .status{
+    display:inline-flex; align-items:center; gap:8px;
+    min-height:28px; padding:3px 15px; border-radius:999px;
+    font-size:14px; font-weight:700; letter-spacing:.01em;
+    color:#56644F; background:rgba(255,255,255,.72);
+    border:1px solid #DCE6D6;
+    box-shadow:0 3px 10px rgba(60,80,50,.06);
+    transition:background .18s ease, border-color .18s ease, color .18s ease;
+  }
+  .status::before{
+    content:""; width:7px; height:7px; border-radius:50%;
+    background:#A9B7A0;
+  }
+  .status.ok{
+    color:#2E6B33; background:#EAF5E6; border-color:#B9D8B0;
+    box-shadow:0 4px 14px rgba(74,140,70,.14);
+  }
+  .status.ok::before{ background:#4F9E51; box-shadow:0 0 0 3px rgba(79,158,81,.15); }
+  .status.hot{
+    color:#A63A17; background:#FCEBE3; border-color:#F1C3B1;
+    box-shadow:0 4px 14px rgba(206,90,50,.16);
+  }
+  .status.hot::before{ background:#E2542B; box-shadow:0 0 0 3px rgba(226,84,43,.16); }
+
+  /* ================= 右上角小灯泡（仅在教师端显示，外观沿用原样） ================= */
   #prepBtn{
     position:fixed; right:14px; top:72px; z-index:40;
     width:50px; height:50px; padding:0; border-radius:50%; cursor:pointer;
@@ -221,555 +236,1279 @@
   #prepBtn:focus-visible{outline:2px solid rgba(138,180,255,.85); outline-offset:3px;}
   #prepBtn.on{background:rgba(138,180,255,.22); border-color:rgba(138,180,255,.6); box-shadow:inset 0 1px 0 rgba(255,255,255,.24), 0 0 22px rgba(138,180,255,.34);}
 
-  /* 活动准备面板 */
+  /* ================= 教师说明弹窗：浅色、大字、适合投屏 ================= */
+  .prep-mask{
+    position:fixed; inset:0; z-index:70;
+    display:flex; align-items:center; justify-content:center;
+    padding:16px;
+    background:rgba(34,42,30,.46);
+    -webkit-backdrop-filter:blur(5px); backdrop-filter:blur(5px);
+  }
   .prepcard{
-    position:fixed; left:50%; top:50%; transform:translate(-50%,-50%) scale(.98);
-    z-index:80; display:none; width:min(760px,92vw); max-height:84vh; overflow:auto;
-    padding:clamp(18px,3.6vmin,34px) clamp(18px,4vw,40px);
-    border-radius:24px;
-    background:linear-gradient(180deg,rgba(32,35,42,.92),rgba(10,12,16,.94));
-    border:1px solid rgba(255,255,255,.17);
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.22), 0 32px 90px rgba(0,0,0,.70), 0 0 90px rgba(138,180,255,.14);
+    width:min(1100px, 88vw);
+    max-height:min(82vh, 820px);
+    display:flex; flex-direction:column;
+    background:#FBFCF8; color:#252A24;
+    border:1px solid #DCE6D6; border-radius:26px;
+    box-shadow:0 40px 100px rgba(20,30,15,.34), inset 0 1px 0 #fff;
+    overflow:hidden;
+    animation:prepIn .18s ease;
+  }
+  @keyframes prepIn{
+    from{opacity:0; transform:translateY(8px) scale(.985);}
+    to{opacity:1; transform:translateY(0) scale(1);}
+  }
+  .prep-head{
+    flex:0 0 auto; display:flex; align-items:center; gap:16px;
+    padding:32px 44px 18px;
+    border-bottom:1px solid #EDF1E8;
+  }
+  .prepH{
+    flex:1 1 auto; margin:0;
+    font-size:32px; font-weight:900; letter-spacing:.03em; line-height:1.25;
+    color:#253024;
+  }
+  .prep-close{
+    flex:0 0 auto; min-width:54px; height:54px; padding:0 16px;
+    display:inline-flex; align-items:center; justify-content:center; gap:7px;
+    border-radius:999px; border:1px solid #D1DCC9; background:#F2F6ED;
+    color:#3E4A37; font:800 20px/1 "PingFang SC","Microsoft YaHei",sans-serif;
     cursor:pointer;
+    transition:background .15s ease, border-color .15s ease, transform .12s ease;
   }
-  .prepcard.show{display:block; animation:prepIn .18s ease;}
-  @keyframes prepIn{from{opacity:0; transform:translate(-50%,-50%) scale(.96);} to{opacity:1; transform:translate(-50%,-50%) scale(1);}}
-  .prepH{font-size:clamp(20px,4vmin,30px); font-weight:800; color:#FFD68C; letter-spacing:.1em; margin-bottom:clamp(10px,2vmin,18px);}
-  .prepcard ol{list-style:none; display:flex; flex-direction:column; gap:clamp(8px,1.6vmin,14px);}
-  .prepcard li{display:flex; gap:.5em; font-size:clamp(14px,2.9vmin,20px); line-height:1.6; color:#DCE7F5;}
-  .prepcard li b{flex:0 0 auto; color:#FF9E7A; font-weight:800;}
-  .prepWarn{
-    display:inline-block; margin-top:clamp(12px,2.4vmin,22px);
-    padding:clamp(8px,1.4vmin,12px) clamp(14px,2.6vmin,24px);
-    border-radius:999px; background:#D93B30; color:#fff;
-    font-size:clamp(14px,2.9vmin,20px); font-weight:800;
-    box-shadow:0 6px 18px rgba(217,59,48,.32);
+  .prep-close span{font-size:16px;}
+  .prep-close:hover{background:#E8F0E1; border-color:#B7C9AC;}
+  .prep-close:active{transform:scale(.97);}
+  .prep-close:focus-visible{outline:2px solid rgba(79,138,69,.6); outline-offset:3px;}
+  .prep-body{
+    flex:1 1 auto; min-height:0; overflow:auto;
+    padding:24px 44px 42px;
+    font-size:23px; line-height:1.82; color:#333A30;
   }
-  .prepWarn i{font-style:normal; margin-right:.4em;}
+  .prep-list{
+    list-style:none; margin:0; padding:0;
+    display:flex; flex-direction:column; gap:18px;
+  }
+  .prep-list li{ display:flex; gap:.55em; align-items:flex-start; }
+  .prep-list li b{ flex:0 0 auto; color:#C24B32; font-weight:900; }
+  .prep-warn{
+    margin-top:28px; padding:16px 22px; border-radius:14px;
+    background:#FCEDE8; border:1px solid #F1C8BB;
+    color:#9E2E1B; font-size:23px; font-weight:800; line-height:1.5;
+  }
 
-  /* 竖屏（平板 / 手机）：互动台在上，参考图 + 状态 + 重置收成一行 */
   @media (max-width:900px){
-    .sheet{padding:2.4cqh 3.4cqw 2.2cqh;}
-    .mat{padding:1.2cqh 3.2cqw; margin-bottom:1.2cqh; font-size:clamp(12px,3.5cqw,15px); text-align:left; border-radius:14px;}
-    .board{flex-direction:column; gap:1.1cqh;}
-    .side{flex:0 0 auto; flex-direction:row; align-items:center; gap:8px;}
-    .pic{flex:0 0 84px; width:84px; height:54px; padding:3px; border-radius:12px;}
-    .pic img{max-height:100%; width:100%;}
-    .status{flex:1 1 auto; padding:8px 10px; font-size:clamp(12px,3.3cqw,14px);}
-    #resetBtn{height:44px; padding:0 16px; font-size:14px;}
-    #prepBtn{right:10px; top:92px; width:46px; height:46px; font-size:22px;}
-    .tray{flex-basis:38%; min-height:250px; padding-top:20px;}
+    .shell{width:min(94vw, calc((100vh - 96px) * 16 / 9));}
+    .ttl{font-size:17px;}
+    .hint{font-size:13px;}
+    #resetBtn{height:34px; padding:0 14px; font-size:13px;}
+    .prepcard{width:94vw; max-height:88vh;}
+    .prep-head{padding:26px 26px 14px;}
+    .prepH{font-size:27px;}
+    .prep-body{padding:20px 26px 30px; font-size:19px; line-height:1.75;}
+    .prep-warn{font-size:19px; padding:13px 17px;}
+    .prep-list{gap:14px;}
   }
-  @media (max-width:560px){
-    .tray{flex-basis:40%; min-height:258px; padding-top:22px;}
-    .slot{min-width:70px; height:26%;}
-    .terminal{width:30px; height:30px; font-size:18px;}
+  @media (max-width:700px){
+    .page{padding:8px;}
+    .shell{width:96vw;}
+    .hint{display:none;}
+    #prepBtn{right:10px; top:92px; width:46px; height:46px; font-size:22px;}
+    .clip-piece{width:13%;}
+    .rot-handle{width:22px; height:22px; font-size:13px;}
+    #tray{width:53%;}
+    #battery{width:44%;}
+    #steel{width:22%;}
   }
 </style>
 </head>
 <body>
-<div class="stage">
-  <main class="sheet">
-
-    <div class="mat"><span>材料：</span>两根带导线的鳄鱼夹、一小截细钢丝、三个电池盒及电池、沙盘</div>
-
-    <div class="board">
-      <section class="lab" id="lab" aria-label="通电点亮钢丝实验台">
-        <div class="sand" id="sand" data-role="sand">
-          <span class="sandLabel">沙盘</span>
-          <div class="slot" id="powerSlot" data-role="power-slot" data-anchor="slot"><span>电源位</span></div>
-          <div class="terminals" id="terminals">
-            <div class="terminal plus" data-role="terminal" data-anchor="plus">+</div>
-            <div class="terminal minus" data-role="terminal" data-anchor="minus">−</div>
-          </div>
-          <div class="wireAnchor" data-anchor="wire"></div>
-          <svg class="cables" id="cables" aria-hidden="true"></svg>
-        </div>
-
-        <div class="tray" id="tray" data-role="tray"><span class="trayLabel">材料区</span></div>
-
-        <div class="pieces" id="pieces">
-          <div class="piece box" data-role="box" data-box="b1" aria-label="电池盒 1"><span class="body"><span class="pm">+ −</span></span><span class="tag">电池盒</span></div>
-          <div class="piece box" data-role="box" data-box="b2" aria-label="电池盒 2"><span class="body"><span class="pm">+ −</span></span><span class="tag">电池盒</span></div>
-          <div class="piece box" data-role="box" data-box="b3" aria-label="电池盒 3"><span class="body"><span class="pm">+ −</span></span><span class="tag">电池盒</span></div>
-
-          <div class="piece battery" data-role="battery" data-battery="p1" aria-label="电池 1"><i class="cap"></i><span class="body"></span><span class="tag">电池</span></div>
-          <div class="piece battery" data-role="battery" data-battery="p2" aria-label="电池 2"><i class="cap"></i><span class="body"></span><span class="tag">电池</span></div>
-          <div class="piece battery" data-role="battery" data-battery="p3" aria-label="电池 3"><i class="cap"></i><span class="body"></span><span class="tag">电池</span></div>
-
-          <div class="piece wire" id="wire" data-role="wire" aria-label="细钢丝">
-            <span class="wireLine"></span>
-            <span class="wireEndpoint left" data-anchor="wire-left"></span>
-            <span class="wireEndpoint right" data-anchor="wire-right"></span>
-            <span class="halo"></span>
-            <span class="tag">细钢丝</span>
-          </div>
-
-          <div class="piece clip red" data-role="clip" data-clip="red" aria-label="红色鳄鱼夹"><span class="clipBody"></span><span class="tag">红夹</span></div>
-          <div class="piece clip black" data-role="clip" data-clip="black" aria-label="黑色鳄鱼夹"><span class="clipBody"></span><span class="tag">黑夹</span></div>
-        </div>
-      </section>
-
-      <aside class="side">
-        <figure class="pic"><img src="task3_setup.jpg" alt="自制钢丝光源的实验装置：细钢丝、带导线的鳄鱼夹、沙盘、电池盒"></figure>
-        <div class="status" id="status">把电池拖进电池盒，装好电池</div>
-        <button type="button" id="resetBtn">重置</button>
-      </aside>
+<main class="page">
+  <div class="shell">
+    <div class="bar">
+      <div class="ttl">任务三 · 给钢丝通电</div>
+      <div class="hint">拖动红色导线中段埋进沙盘，让鳄鱼夹夹住钢丝</div>
+      <button type="button" id="resetBtn">恢复初始位置</button>
     </div>
 
-  </main>
+    <div class="frame">
+      <div class="stage" id="stage">
 
-  <button type="button" id="prepBtn" aria-label="活动准备" aria-expanded="false">💡</button>
+        <!-- 红色绝缘导线：位于沙盘下层，被沙盘图片遮住的部分就表现为“埋进沙里” -->
+        <svg class="wires" id="wires" preserveAspectRatio="none" aria-hidden="true"></svg>
 
-  <div class="prepcard" id="prepCard" role="dialog" aria-modal="true" aria-hidden="true">
-    <div class="prepH">活动准备：</div>
-    <ol>
-      <li><b>1.</b><span>准备一根细钢丝，把两根带导线的鳄鱼夹一端分别夹在细钢丝的两头。</span></li>
-      <li><b>2.</b><span>把鳄鱼夹立在沙盘中。</span></li>
-      <li><b>3.</b><span>组装好电池盒，两根带导线的鳄鱼夹另一端接电池组正极和负极。</span></li>
-      <li><b>4.</b><span>小组观察现象。1分钟后立马把电池盒上的鳄鱼夹取下。完成记录单填写。</span></li>
-    </ol>
-    <div class="prepWarn"><i>⚠</i>通电时千万不要触摸钢丝！</div>
+        <!-- 沙盘（可拖动） -->
+        <img class="piece" id="tray" src="sand_tray.png" draggable="false" alt="装有沙子的沙盘"
+             style="left:50%;top:70%;">
+
+        <!-- 钢丝（可拖动，始终在沙盘上层） -->
+        <img class="piece" id="steel" src="steel_wire.png" draggable="false" alt="一小段钢丝"
+             style="left:50%;top:66%;">
+        <!-- 钢丝通电发热时叠加的红热效果 -->
+        <svg class="heat" id="heat" preserveAspectRatio="none" aria-hidden="true"></svg>
+
+        <!-- 两根鳄鱼夹连接线的四个夹头：拖夹身移动，拖旁边的小圆钮调整方向 -->
+        <div class="piece clip-piece" id="clip-a1" data-jaw="left"
+             style="left:63.69%;top:48.84%;">
+          <img class="clip-img" src="alligator_clip_left_endpoint.png" draggable="false" alt="钢丝右端的鳄鱼夹">
+        </div>
+        <div class="piece clip-piece" id="clip-a2" data-jaw="right"
+             style="left:20.82%;top:30.84%;">
+          <img class="clip-img" src="alligator_clip_right_endpoint.png" draggable="false" alt="电池盒左端的鳄鱼夹">
+        </div>
+        <div class="piece clip-piece" id="clip-b1" data-jaw="left"
+             style="left:68.69%;top:30.84%;">
+          <img class="clip-img" src="alligator_clip_left_endpoint.png" draggable="false" alt="电池盒右端的鳄鱼夹">
+        </div>
+        <div class="piece clip-piece" id="clip-b2" data-jaw="right"
+             style="left:22.82%;top:48.84%;">
+          <img class="clip-img" src="alligator_clip_right_endpoint.png" draggable="false" alt="钢丝左端的鳄鱼夹">
+        </div>
+
+        <!-- 电池盒（三节电池已装好，可拖动） -->
+        <img class="piece" id="battery" src="battery_holder.png" draggable="false" alt="装有三节电池的电池盒"
+             style="left:50%;top:23%;">
+
+        <!-- 跟随钢丝的标签，方便在沙面上找到它 -->
+        <span class="steel-tag" id="steelTag">钢丝</span>
+
+        <!-- 旋转钮单独放在最上层，避免被电池盒/沙盘的透明区域挡住 -->
+        <div class="handle-layer" id="handleLayer">
+          <button type="button" class="rot-handle" data-head="clip-a1" aria-label="旋转第 1 根鳄鱼夹的左端夹头" title="拖动旋转方向">↻</button>
+          <button type="button" class="rot-handle" data-head="clip-a2" aria-label="旋转第 1 根鳄鱼夹的右端夹头" title="拖动旋转方向">↻</button>
+          <button type="button" class="rot-handle" data-head="clip-b1" aria-label="旋转第 2 根鳄鱼夹的左端夹头" title="拖动旋转方向">↻</button>
+          <button type="button" class="rot-handle" data-head="clip-b2" aria-label="旋转第 2 根鳄鱼夹的右端夹头" title="拖动旋转方向">↻</button>
+        </div>
+
+      </div>
+    </div>
+
+    <div class="foot">
+      <span class="status" id="status" role="status" aria-live="polite">拖动器材，完成连接</span>
+    </div>
   </div>
+</main>
+
+<!-- 教师端专属：小灯泡 + 活动准备及注意事项 -->
+<button type="button" id="prepBtn" aria-label="活动准备及注意事项" aria-expanded="false" hidden>💡</button>
+<div class="prep-mask" id="prepMask" hidden>
+  <section class="prepcard" id="prepCard" role="dialog" aria-modal="true" aria-labelledby="prepTitle">
+    <div class="prep-head">
+      <h2 class="prepH" id="prepTitle">活动准备及注意事项</h2>
+      <button type="button" class="prep-close" id="prepClose" aria-label="关闭说明">✕<span>关闭</span></button>
+    </div>
+    <div class="prep-body" id="prepBody"></div>
+  </section>
 </div>
 
 <script>
 (function () {
   'use strict';
 
-  var lab = document.getElementById('lab');
-  var sand = document.getElementById('sand');
-  var tray = document.getElementById('tray');
-  var slotEl = document.getElementById('powerSlot');
-  var terminalsEl = document.getElementById('terminals');
-  var plusEl = terminalsEl.querySelector('[data-anchor="plus"]');
-  var minusEl = terminalsEl.querySelector('[data-anchor="minus"]');
-  var wireAnchorEl = document.querySelector('[data-anchor="wire"]');
-  var cablesEl = document.getElementById('cables');
+  /* ============================================================
+     教师端说明原文：只改这一个变量即可更新弹窗内容。
+     下面四步和警示语沿用原页面文字，未改写、未删减。
+     ============================================================ */
+  var teacherNotes = {
+    title: '活动准备及注意事项',
+    steps: [
+      '准备一根细钢丝，把两根带导线的鳄鱼夹一端分别夹在细钢丝的两头。',
+      '把鳄鱼夹立在沙盘中。',
+      '组装好电池盒，两根带导线的鳄鱼夹另一端接电池组正极和负极。',
+      '小组观察现象。1分钟后立马把电池盒上的鳄鱼夹取下。完成记录单填写。'
+    ],
+    warning: '通电时千万不要触摸钢丝！'
+  };
+
+  /* ============================================================
+     教师端判断：
+     - 教师大屏加载 assets/task3.html?role=teacher
+     - 学生平板加载 assets/task3.html?mini=1（不带 role）
+     默认（无 role）按学生端处理，不显示灯泡和说明。
+     ============================================================ */
+  var query = new URLSearchParams(location.search);
+  var IS_TEACHER = query.get('role') === 'teacher' || query.get('teacher') === '1';
+
+  var stage = document.getElementById('stage');
+  var wiresSvg = document.getElementById('wires');
+  var heatSvg = document.getElementById('heat');
+  var steelTag = document.getElementById('steelTag');
   var statusEl = document.getElementById('status');
-  var prepBtn = document.getElementById('prepBtn');
-  var prepCard = document.getElementById('prepCard');
   var resetBtn = document.getElementById('resetBtn');
+  var prepBtn = document.getElementById('prepBtn');
+  var prepMask = document.getElementById('prepMask');
+  var prepClose = document.getElementById('prepClose');
   var SVGNS = 'http://www.w3.org/2000/svg';
 
-  var boxes = Array.prototype.map.call(document.querySelectorAll('[data-role="box"]'), function (el) {
-    return { id: el.getAttribute('data-box'), el: el, x: 0.2, y: 0.3, battery: null, powered: false };
-  });
-  var batteries = Array.prototype.map.call(document.querySelectorAll('[data-role="battery"]'), function (el) {
-    return { id: el.getAttribute('data-battery'), el: el, x: 0.2, y: 0.3, box: null };
-  });
-  var wire = { el: document.getElementById('wire'), x: 0.5, y: 0.3, inSand: false };
-  var clips = {
-    red: { el: document.querySelector('[data-clip="red"]'), x: 0.6, y: 0.3, at: null },
-    black: { el: document.querySelector('[data-clip="black"]'), x: 0.7, y: 0.3, at: null }
+  /* 初始摆位：电池盒、沙盘、钢丝已经放好，夹头就在目标旁边；
+     操作者只需把四个夹头拖上去夹住，红线自然有一部分落在沙盘里 */
+  var INIT = {
+    battery: { x: 0.50, y: 0.23 },
+    tray:    { x: 0.50, y: 0.70 },
+    steel:   { x: 0.50, y: 0.66 },
+    clips: [
+      { x: 0.64, y: 0.52 },  // A1：钢丝右端
+      { x: 0.31, y: 0.34 },  // A2：电池盒左端
+      { x: 0.69, y: 0.34 },  // B1：电池盒右端
+      { x: 0.33, y: 0.52 }   // B2：钢丝左端
+    ],
+    mids: [
+      { x: 0.14, y: 0.46 },  // 左边红线先绕出去
+      { x: 0.86, y: 0.46 }   // 右边红线先绕出去
+    ]
   };
-  var lit = false;
 
+  function piece(id, init) {
+    var el = document.getElementById(id);
+    return { el: el, kind: 'piece', x: init.x, y: init.y, w: 0, h: 0 };
+  }
+
+  var battery = piece('battery', INIT.battery);
+  var tray = piece('tray', INIT.tray);
+  var steel = piece('steel', INIT.steel);
+  var pieces = [battery, tray, steel];
+
+  /* 夹头锚点：jaw 是金属嘴尖在图片内的相对位置；wire 是红色导线离开夹头的位置 */
+  var JAW = {
+    left:  { x: 0.03, y: 0.64 },
+    right: { x: 0.97, y: 0.64 }
+  };
+  var WIRE_EXIT = {
+    left:  { x: 1.00, y: 0.31 },
+    right: { x: 0.00, y: 0.31 }
+  };
+
+  function head(id, side, init) {
+    var el = document.getElementById(id);
+    // angle：夹头绕金属嘴尖旋转的角度（弧度）
+    // targetType：吸附目标类型 battery / steel；targetKey：left/right；t：在钢丝上的位置
+    return {
+      el: el, kind: 'head', side: side,
+      handle: document.querySelector('.handle-layer [data-head="' + id + '"]'),
+      init: init,
+      x: init.x, y: init.y, w: 0, h: 0, angle: 0,
+      snapped: false, targetType: null, targetKey: null, t: null
+    };
+  }
+
+  /* 按完成图的走线配对：
+     左边一条：电池盒左端（夹头朝右、线向左出） ↔ 钢丝左端；
+     右边一条：电池盒右端（夹头朝左、线向右出） ↔ 钢丝右端。
+     mid 是红线中段的可拖动点，初始放在两侧，形成绕下去的弧度。 */
+  var conns = [
+    {
+      a: head('clip-a2', 'right', INIT.clips[1]),   // 电池盒左端
+      b: head('clip-b2', 'right', INIT.clips[3]),   // 钢丝左端
+      mid: { x: INIT.mids[0].x, y: INIT.mids[0].y }, midMoved: true
+    },
+    {
+      a: head('clip-b1', 'left',  INIT.clips[2]),   // 电池盒右端
+      b: head('clip-a1', 'left',  INIT.clips[0]),   // 钢丝右端
+      mid: { x: INIT.mids[1].x, y: INIT.mids[1].y }, midMoved: true
+    }
+  ];
+  var heads = [conns[0].a, conns[0].b, conns[1].a, conns[1].b];
+
+  var hasMoved = false;
+  var complete = false;
+  var heated = false;          // 钢丝是否已经红热
+  var heatTimer = null;        // 完成连接后等待发热的计时器
+  // 红线只要有一小段（约 1 个采样点，2%）被沙盘遮住，就算“埋进沙里”
+  var BURIED_MIN = 0.02;
+  var HEAT_DELAY = 3000;       // 埋好线后多久开始发红
+
+  /* ---------- 基础工具 ---------- */
   function round4(v) { return Math.round(v * 10000) / 10000; }
-  function clamp01(v) { return Math.max(0.02, Math.min(0.98, v)); }
-  function boxById(id) { for (var i = 0; i < boxes.length; i++) if (boxes[i].id === id) return boxes[i]; return null; }
-  function batteryById(id) { for (var i = 0; i < batteries.length; i++) if (batteries[i].id === id) return batteries[i]; return null; }
-  function poweredBox() { for (var i = 0; i < boxes.length; i++) if (boxes[i].powered) return boxes[i]; return null; }
+  function num(v, d) { return (typeof v === 'number' && isFinite(v)) ? v : d; }
+  function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
+  function measure() {
+    var sw = stage.clientWidth || 1, sh = stage.clientHeight || 1;
+    pieces.forEach(function (p) { p.w = p.el.offsetWidth / sw; p.h = p.el.offsetHeight / sh; });
+    heads.forEach(function (h) { h.w = h.el.offsetWidth / sw; h.h = h.el.offsetHeight / sh; });
+  }
+  function place(p) {
+    p.el.style.left = (p.x * 100).toFixed(4) + '%';
+    p.el.style.top = (p.y * 100).toFixed(4) + '%';
+  }
+  /* 夹头绕金属嘴尖旋转：先算旋转后的左上角，保证嘴尖始终在 (x, y) */
+  function placeHead(h) {
+    var sw = stage.clientWidth || 1, sh = stage.clientHeight || 1;
+    var pw = h.el.offsetWidth, ph = h.el.offsetHeight;
+    var jaw = JAW[h.side];
+    var jx = jaw.x * pw, jy = jaw.y * ph;
+    var c = Math.cos(h.angle), s = Math.sin(h.angle);
+    var left = h.x * sw - (jx * c - jy * s);
+    var top = h.y * sh - (jx * s + jy * c);
+    h.el.style.left = (left / sw * 100).toFixed(4) + '%';
+    h.el.style.top = (top / sh * 100).toFixed(4) + '%';
+    h.el.style.transform = 'rotate(' + h.angle + 'rad)';
+  }
+  /* 旋转钮在顶层单独定位，跟随夹头转动但图标本身保持正立 */
+  function placeHandle(h) {
+    if (!h.handle) return;
+    var ph = h.el.offsetHeight || 1;
+    var lx = h.side === 'left' ? 1 : 0;
+    var ly = 0.06 + 12 / ph;
+    var p = headPoint(h, lx, ly);
+    h.handle.style.left = (p.x * 100).toFixed(4) + '%';
+    h.handle.style.top = (p.y * 100).toFixed(4) + '%';
+  }
 
-  function setPos(p, x, y) {
-    p.x = clamp01(x); p.y = clamp01(y);
-    p.el.style.left = (p.x * 100) + '%';
-    p.el.style.top = (p.y * 100) + '%';
+  /* 把器材限制在画框内。夹头已旋转，按“旋转后的四角相对金属嘴尖的偏移”计算 */
+  function clampPos(p, x, y) {
+    if (p.kind !== 'head') {
+      var l = p.w / 2, r = p.w / 2, t = p.h / 2, b = p.h / 2;
+      return {
+        x: clamp(x, l, Math.max(l, 1 - r)),
+        y: clamp(y, t, Math.max(t, 1 - b))
+      };
+    }
+    var sw = stage.clientWidth || 1, sh = stage.clientHeight || 1;
+    var pw = p.el.offsetWidth, ph = p.el.offsetHeight;
+    var jaw = JAW[p.side];
+    var jx = jaw.x * pw, jy = jaw.y * ph;
+    var c = Math.cos(p.angle), s = Math.sin(p.angle);
+    var jxr = jx * c - jy * s, jyr = jx * s + jy * c;
+    var corners = [[0, 0], [pw, 0], [0, ph], [pw, ph]];
+    var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    corners.forEach(function (pt) {
+      var rx = pt[0] * c - pt[1] * s;
+      var ry = pt[0] * s + pt[1] * c;
+      var ox = rx - jxr, oy = ry - jyr;
+      minX = Math.min(minX, ox); maxX = Math.max(maxX, ox);
+      minY = Math.min(minY, oy); maxY = Math.max(maxY, oy);
+    });
+    var margin = 16;  // 给旋转圆钮留出空间
+    var loX = (margin - minX) / sw, hiX = 1 - (maxX + margin) / sw;
+    var loY = (margin - minY) / sh, hiY = 1 - (maxY + margin) / sh;
+    return {
+      x: clamp(x, Math.min(loX, hiX), Math.max(loX, hiX)),
+      y: clamp(y, Math.min(loY, hiY), Math.max(loY, hiY))
+    };
   }
-  function labRect() { return lab.getBoundingClientRect(); }
-  function normPoint(clientX, clientY) {
-    var r = labRect();
-    return { x: (clientX - r.left) / r.width, y: (clientY - r.top) / r.height };
-  }
-  function centerPx(el) {
-    var r = el.getBoundingClientRect();
-    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-  }
-  function normCenter(el) {
-    var c = centerPx(el), r = labRect();
-    return { x: (c.x - r.left) / r.width, y: (c.y - r.top) / r.height };
-  }
-  function relCenter(el, ref) {
-    var c = centerPx(el), r = ref.getBoundingClientRect();
-    return { x: c.x - r.left, y: c.y - r.top };
-  }
-  function dist(a, b) { var dx = a.x - b.x, dy = a.y - b.y; return Math.sqrt(dx * dx + dy * dy); }
-  function snapR() { var r = sand.getBoundingClientRect(); return Math.max(54, Math.min(r.width, r.height) * 0.16); }
 
-  /* ---------- 拖拽 ---------- */
-  function bindPiece(p, kind) {
-    var el = p.el, dragging = false;
-    el.addEventListener('pointerdown', function (e) {
+  /* ---------- 动态连接点 ---------- */
+  /* 电池盒两端接线柱（左黑、右红），按图片内相对位置换算到舞台坐标 */
+  function batteryTargets() {
+    var w = battery.w, h = battery.h;
+    var left = battery.x - w / 2, top = battery.y - h / 2;
+    return {
+      left:  { x: left + 0.040 * w, y: top + 0.20 * h },
+      right: { x: left + 0.960 * w, y: top + 0.20 * h }
+    };
+  }
+  /* 钢丝线段（钢丝图片本身是左上→右下的斜线），夹头可以夹在线段上任意位置 */
+  function steelSegment() {
+    var w = steel.w, h = steel.h;
+    var left = steel.x - w / 2, top = steel.y - h / 2;
+    return {
+      a: { x: left + 0.020 * w, y: top + 0.12 * h },
+      b: { x: left + 0.980 * w, y: top + 0.88 * h }
+    };
+  }
+  function pointOnSteel(t) {
+    var seg = steelSegment();
+    return {
+      x: seg.a.x + (seg.b.x - seg.a.x) * t,
+      y: seg.a.y + (seg.b.y - seg.a.y) * t
+    };
+  }
+  /* 把任意一点投影到钢丝线段上，返回线上最近点和参数 t */
+  function projectOnSteel(p) {
+    var sw = stage.clientWidth || 1, sh = stage.clientHeight || 1;
+    var seg = steelSegment();
+    var ax = seg.a.x * sw, ay = seg.a.y * sh;
+    var bx = seg.b.x * sw, by = seg.b.y * sh;
+    var px = p.x * sw, py = p.y * sh;
+    var dx = bx - ax, dy = by - ay;
+    var len2 = dx * dx + dy * dy;
+    var t = len2 ? ((px - ax) * dx + (py - ay) * dy) / len2 : 0;
+    t = clamp(t, 0.05, 0.95);
+    return {
+      x: seg.a.x + (seg.b.x - seg.a.x) * t,
+      y: seg.a.y + (seg.b.y - seg.a.y) * t,
+      t: t
+    };
+  }
+
+  /* 夹头图片内任意一点在旋转后的舞台坐标（相对金属嘴尖旋转） */
+  function headPoint(h, fx, fy) {
+    var sw = stage.clientWidth || 1, sh = stage.clientHeight || 1;
+    var pw = h.el.offsetWidth, ph = h.el.offsetHeight;
+    var jaw = JAW[h.side];
+    var dx = (fx - jaw.x) * pw, dy = (fy - jaw.y) * ph;
+    var c = Math.cos(h.angle), s = Math.sin(h.angle);
+    return {
+      x: h.x + (dx * c - dy * s) / sw,
+      y: h.y + (dx * s + dy * c) / sh
+    };
+  }
+  function exitOf(h) {
+    var ex = WIRE_EXIT[h.side];
+    return headPoint(h, ex.x, ex.y);
+  }
+  function centerOf(h) { return headPoint(h, 0.5, 0.5); }
+
+  /* ---------- 红色导线：可拖中段的自然软线 ---------- */
+  /* 夹头处红线离开的方向（沿夹头尾部的线头方向），用于让曲线平滑地接出夹头 */
+  function exitDir(h) {
+    var pw = h.el.offsetWidth, ph = h.el.offsetHeight;
+    var jaw = JAW[h.side], ex = WIRE_EXIT[h.side];
+    var dx = (ex.x - jaw.x) * pw, dy = (ex.y - jaw.y) * ph;
+    var c = Math.cos(h.angle), s = Math.sin(h.angle);
+    var rx = dx * c - dy * s, ry = dx * s + dy * c;
+    var len = Math.sqrt(rx * rx + ry * ry) || 1;
+    return { x: rx / len, y: ry / len };
+  }
+  /* 默认中段：两端连线的中点再向下垂一点，像自然下垂的软线 */
+  function defaultMid(conn) {
+    var a = exitOf(conn.a), b = exitOf(conn.b);
+    var sw = stage.clientWidth || 1, sh = stage.clientHeight || 1;
+    var dist = Math.sqrt(Math.pow((b.x - a.x) * sw, 2) + Math.pow((b.y - a.y) * sh, 2));
+    var sag = Math.min(sh * 0.085, dist * 0.15);
+    return {
+      x: clamp((a.x + b.x) / 2, 0.02, 0.98),
+      y: clamp((a.y + b.y) / 2 + sag / sh, 0.02, 0.98)
+    };
+  }
+  function ensureMid(conn) {
+    if (!conn.midMoved || !conn.mid) conn.mid = defaultMid(conn);
+    return conn.mid;
+  }
+  /* 两段三次贝塞尔：夹头出口切线 → 中段点 → 另一个夹头出口切线 */
+  function wireGeometry(conn) {
+    ensureMid(conn);
+    var sw = stage.clientWidth || 1, sh = stage.clientHeight || 1;
+    var a = exitOf(conn.a), b = exitOf(conn.b), m = conn.mid;
+    var A = { x: a.x * sw, y: a.y * sh };
+    var B = { x: b.x * sw, y: b.y * sh };
+    var M = { x: m.x * sw, y: m.y * sh };
+    var da = exitDir(conn.a), db = exitDir(conn.b);
+    var lenA = Math.sqrt(Math.pow(M.x - A.x, 2) + Math.pow(M.y - A.y, 2)) || 1;
+    var lenB = Math.sqrt(Math.pow(B.x - M.x, 2) + Math.pow(B.y - M.y, 2)) || 1;
+    var tx = (B.x - A.x) * 0.5, ty = (B.y - A.y) * 0.5;
+    return {
+      A: A, M: M, B: B,
+      c1: { x: A.x + da.x * lenA * 0.32, y: A.y + da.y * lenA * 0.32 },
+      c2: { x: M.x - tx * 0.42, y: M.y - ty * 0.42 },
+      c3: { x: M.x + tx * 0.42, y: M.y + ty * 0.42 },
+      c4: { x: B.x + db.x * lenB * 0.32, y: B.y + db.y * lenB * 0.32 }
+    };
+  }
+  function cubicAt(p0, p1, p2, p3, t) {
+    var u = 1 - t;
+    var x = u * u * u * p0.x + 3 * u * u * t * p1.x + 3 * u * t * t * p2.x + t * t * t * p3.x;
+    var y = u * u * u * p0.y + 3 * u * u * t * p1.y + 3 * u * t * t * p2.y + t * t * t * p3.y;
+    return { x: x, y: y };
+  }
+  /* 取导线上 t∈[0,1] 的点（返回舞台百分比坐标，用于埋线判断） */
+  function wirePointAt(conn, t) {
+    var g = wireGeometry(conn);
+    var sw = stage.clientWidth || 1, sh = stage.clientHeight || 1;
+    var p;
+    if (t <= 0.5) p = cubicAt(g.A, g.c1, g.c2, g.M, t * 2);
+    else p = cubicAt(g.M, g.c3, g.c4, g.B, (t - 0.5) * 2);
+    return { x: p.x / sw, y: p.y / sh };
+  }
+
+  /* 沙盘里真正是沙子的区域（去掉浅绿盘沿），用于判断钢丝是否放在沙面上 */
+  function sandRect() {
+    var w = tray.w, h = tray.h;
+    var x0 = tray.x - w / 2, y0 = tray.y - h / 2;
+    return {
+      x0: x0 + 0.10 * w, x1: x0 + 0.90 * w,
+      y0: y0 + 0.18 * h, y1: y0 + 0.80 * h
+    };
+  }
+  function inSand(px, py) {
+    var r = sandRect();
+    return px >= r.x0 && px <= r.x1 && py >= r.y0 && py <= r.y1;
+  }
+  /* 沙盘图片实际遮住的区域（含浅绿盘沿）：导线落到这里就看不见了，算“埋进沙盘” */
+  function trayCoverRect() {
+    var w = tray.w, h = tray.h;
+    var x0 = tray.x - w / 2, y0 = tray.y - h / 2;
+    return {
+      x0: x0 + 0.04 * w, x1: x0 + 0.96 * w,
+      y0: y0 + 0.05 * h, y1: y0 + 0.95 * h
+    };
+  }
+  function inTrayCover(px, py) {
+    var r = trayCoverRect();
+    return px >= r.x0 && px <= r.x1 && py >= r.y0 && py <= r.y1;
+  }
+  function coverageRatio(conn) {
+    var total = 41, inside = 0;
+    for (var i = 0; i < total; i++) {
+      var p = wirePointAt(conn, i / (total - 1));
+      if (inTrayCover(p.x, p.y)) inside++;
+    }
+    return inside / total;
+  }
+
+  /* ---------- 红色导线：绘制 + 拖动中段埋线 ---------- */
+  var wireEls = [];
+
+  function wireD(g) {
+    function f(v) { return v.toFixed(2); }
+    return 'M' + f(g.A.x) + ',' + f(g.A.y) +
+      ' C' + f(g.c1.x) + ',' + f(g.c1.y) + ' ' + f(g.c2.x) + ',' + f(g.c2.y) + ' ' + f(g.M.x) + ',' + f(g.M.y) +
+      ' C' + f(g.c3.x) + ',' + f(g.c3.y) + ' ' + f(g.c4.x) + ',' + f(g.c4.y) + ' ' + f(g.B.x) + ',' + f(g.B.y);
+  }
+
+  /* 这些元素只创建一次；拖动过程中不能重建，否则指针捕获会丢失 */
+  function initWires() {
+    conns.forEach(function (conn) {
+      var g = document.createElementNS(SVGNS, 'g');
+      var title = document.createElementNS(SVGNS, 'title');
+      title.textContent = '拖动红线中段，把线埋进沙盘';
+      g.appendChild(title);
+
+      function mk(tag, attrs) {
+        var el = document.createElementNS(SVGNS, tag);
+        Object.keys(attrs).forEach(function (k) { el.setAttribute(k, attrs[k]); });
+        g.appendChild(el);
+        return el;
+      }
+
+      var shadow = mk('path', {
+        fill: 'none', stroke: 'rgba(110,20,12,.22)', 'stroke-width': '11',
+        'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'pointer-events': 'none'
+      });
+      var main = mk('path', {
+        fill: 'none', stroke: '#D22E27', 'stroke-width': '6',
+        'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'pointer-events': 'none'
+      });
+      var shine = mk('path', {
+        fill: 'none', stroke: 'rgba(255,184,164,.58)', 'stroke-width': '1.6',
+        'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'pointer-events': 'none'
+      });
+      // 透明加粗热区：整条可见导线都能抓
+      var hit = mk('path', {
+        fill: 'none', stroke: 'transparent', 'stroke-width': '28',
+        'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+        'pointer-events': 'stroke', cursor: 'grab'
+      });
+      // 中段小圆钮：抓这里最直观；它和线一起在沙盘下层，埋进沙盘后会自然消失
+      var beadHit = mk('circle', { r: '18', fill: 'transparent', 'pointer-events': 'all', cursor: 'grab' });
+      var beadHalo = mk('circle', { r: '10', fill: 'rgba(255,255,255,.35)', 'pointer-events': 'none' });
+      var beadRing = mk('circle', {
+        r: '7', fill: '#D22E27', stroke: '#FFFFFF', 'stroke-width': '2.2', 'pointer-events': 'none'
+      });
+      var beadDot = mk('circle', { r: '2', fill: 'rgba(255,255,255,.75)', 'pointer-events': 'none' });
+
+      wiresSvg.appendChild(g);
+      wireEls.push({
+        conn: conn, shadow: shadow, main: main, shine: shine,
+        hit: hit, beadHit: beadHit, beadHalo: beadHalo, beadRing: beadRing, beadDot: beadDot
+      });
+      bindWireDrag(conn, hit);
+      bindWireDrag(conn, beadHit);
+    });
+  }
+
+  function drawWires() {
+    var sw = stage.clientWidth || 1, sh = stage.clientHeight || 1;
+    wiresSvg.setAttribute('viewBox', '0 0 ' + sw + ' ' + sh);
+    wireEls.forEach(function (w) {
+      var g = wireGeometry(w.conn);
+      var d = wireD(g);
+      w.shadow.setAttribute('d', d);
+      w.main.setAttribute('d', d);
+      w.shine.setAttribute('d', d);
+      w.hit.setAttribute('d', d);
+      var cx = g.M.x.toFixed(2), cy = g.M.y.toFixed(2);
+      [w.beadHit, w.beadHalo, w.beadRing, w.beadDot].forEach(function (c) {
+        c.setAttribute('cx', cx);
+        c.setAttribute('cy', cy);
+      });
+    });
+  }
+
+  /* 拖红线中段：整体平移中段点，线被拉弯；拖进沙盘后会被沙盘图片盖住 */
+  function bindWireDrag(conn, target) {
+    var dragging = false, pid = null;
+    var startX = 0, startY = 0, downX = 0, downY = 0, sw = 1, sh = 1;
+
+    target.addEventListener('pointerdown', function (e) {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       e.preventDefault();
-      dragging = true;
-      el.classList.add('drag');
-      try { el.setPointerCapture(e.pointerId); } catch (err) {}
-      // 拿起来的瞬间断开原有连接：电路立即断开
-      if (kind === 'box') {
-        p.powered = false;
-        clips.red.at = null; clips.black.at = null;
-      } else if (kind === 'battery') {
-        if (p.box) { var ob = boxById(p.box); if (ob) ob.battery = null; }
-        p.box = null;
-      } else if (kind === 'wire') {
-        p.inSand = false;
-      } else if (kind === 'clip') {
-        p.at = null;
-      }
-      recompute();
+      e.stopPropagation();
+      ensureMid(conn);
+      dragging = true; pid = e.pointerId; hasMoved = true;
+      var r = stage.getBoundingClientRect();
+      sw = r.width || 1; sh = r.height || 1;
+      startX = conn.mid.x; startY = conn.mid.y;
+      downX = e.clientX; downY = e.clientY;
+      conn.midMoved = true;
+      target.style.cursor = 'grabbing';
+      try { target.setPointerCapture(e.pointerId); } catch (err) {}
     });
-    el.addEventListener('pointermove', function (e) {
-      if (!dragging) return;
-      var n = normPoint(e.clientX, e.clientY);
-      setPos(p, n.x, n.y);
-      if (kind === 'box') syncBatteryOf(p);
+
+    target.addEventListener('pointermove', function (e) {
+      if (!dragging || e.pointerId !== pid) return;
+      conn.mid.x = clamp(startX + (e.clientX - downX) / sw, 0.02, 0.98);
+      conn.mid.y = clamp(startY + (e.clientY - downY) / sh, 0.02, 0.98);
       render();
     });
+
     function end(e) {
-      if (!dragging) return;
+      if (!dragging || e.pointerId !== pid) return;
       dragging = false;
-      el.classList.remove('drag');
+      target.style.cursor = 'grab';
+      try { target.releasePointerCapture(e.pointerId); } catch (err) {}
+      render();
+    }
+    target.addEventListener('pointerup', end);
+    target.addEventListener('pointercancel', end);
+  }
+
+  /* ---------- 拖拽：Pointer Events，鼠标和触屏统一处理 ---------- */
+  function bindDrag(p) {
+    var el = p.el;
+    var dragging = false;
+    var pointerId = null;
+    var startX = 0, startY = 0;   // 按下时器材的舞台坐标
+    var downX = 0, downY = 0;     // 按下时的屏幕坐标
+    var sw = 1, sh = 1;           // 按下时的舞台像素尺寸
+
+    el.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      e.preventDefault();                       // 阻止浏览器默认拖图 / 选中文字
+      dragging = true;
+      pointerId = e.pointerId;
+      hasMoved = true;
+
+      // 拿起夹头即断开原有吸附，允许自由摆放
+      if (p.kind === 'head') {
+        p.snapped = false;
+        p.targetType = null;
+        p.targetKey = null;
+        p.t = null;
+        p.el.classList.remove('snapped');
+      }
+      el.classList.add('dragging');
+      // 捕获指针：手指/鼠标移出图片甚至移出画框也不会中断拖动
+      try { el.setPointerCapture(e.pointerId); } catch (err) {}
+
+      var rect = stage.getBoundingClientRect();
+      sw = rect.width || 1; sh = rect.height || 1;
+      startX = p.x; startY = p.y;
+      downX = e.clientX; downY = e.clientY;
+    });
+
+    el.addEventListener('pointermove', function (e) {
+      if (!dragging || e.pointerId !== pointerId) return;
+      // 屏幕像素 → 舞台百分比：用相对舞台的增量，缩放后不会错位
+      var nx = startX + (e.clientX - downX) / sw;
+      var ny = startY + (e.clientY - downY) / sh;
+      var c = clampPos(p, nx, ny);
+      p.x = c.x; p.y = c.y;
+
+      // 移动电池盒或钢丝时，已经夹好的夹头跟随对应连接点
+      if (p === battery || p === steel) followSnapped();
+      render();
+    });
+
+    function end(e) {
+      if (!dragging || e.pointerId !== pointerId) return;
+      dragging = false;
+      el.classList.remove('dragging');
       try { el.releasePointerCapture(e.pointerId); } catch (err) {}
-      if (kind === 'battery') dropBattery(p);
-      else if (kind === 'box') dropBox(p);
-      else if (kind === 'wire') dropWire(p);
-      else if (kind === 'clip') dropClip(p);
-      settle();
+      if (p.kind === 'head') trySnap(p);
+      render();
     }
     el.addEventListener('pointerup', end);
-    el.addEventListener('pointercancel', function () {
+    el.addEventListener('pointercancel', end);
+    // 极端情况下系统收回指针捕获，避免 dragging 卡在 true 无法再拖
+    el.addEventListener('lostpointercapture', function () {
       if (!dragging) return;
       dragging = false;
-      el.classList.remove('drag');
-      settle();
+      el.classList.remove('dragging');
+      render();
     });
   }
 
-  function dropBattery(b) {
-    var best = null, bd = Infinity, r = snapR() * 1.1;
-    boxes.forEach(function (box) {
-      if (box.battery && box.battery !== b.id) return;
-      var d = dist(centerPx(b.el), centerPx(box.el));
-      if (d < bd && d <= r) { bd = d; best = box; }
-    });
-    if (best) {
-      if (b.box && b.box !== best.id) { var old = boxById(b.box); if (old) old.battery = null; }
-      b.box = best.id;
-      best.battery = b.id;
-      setPos(b, best.x, best.y);
-    }
+  /* ---------- 吸附：靠近电池接线柱或钢丝任意位置都能自动对齐 ---------- */
+  function snapRadiusPx() {
+    // 吸得比原来更宽松（14% 舞台短边，至少 62px），避免“有时候夹不住”
+    return Math.max(62, Math.min(stage.clientWidth || 0, stage.clientHeight || 0) * 0.14);
   }
-
-  function dropBox(box) {
-    var d = dist(centerPx(box.el), centerPx(slotEl));
-    if (box.battery && d <= snapR() * 1.15) {
-      boxes.forEach(function (o) { if (o !== box) o.powered = false; });
-      box.powered = true;
-      var sp = normCenter(slotEl);
-      setPos(box, sp.x, sp.y);
-      syncBatteryOf(box);
-    } else {
-      box.powered = false;
-    }
+  function distPx(a, b) {
+    var sw = stage.clientWidth || 1, sh = stage.clientHeight || 1;
+    var dx = (a.x - b.x) * sw, dy = (a.y - b.y) * sh;
+    return Math.sqrt(dx * dx + dy * dy);
   }
-
-  function dropWire(w) {
-    var d = dist(centerPx(w.el), centerPx(wireAnchorEl));
-    w.inSand = d <= snapR() * 1.15;
-    if (w.inSand) {
-      var p = normCenter(wireAnchorEl);
-      setPos(w, p.x, p.y);
-    }
-  }
-
-  function dropClip(c) {
-    var pb = poweredBox();
-    if (!pb || !pb.battery) return;
-    var target = c === clips.red ? plusEl : minusEl;
-    if (dist(centerPx(c.el), centerPx(target)) <= snapR() * 1.15) {
-      c.at = c === clips.red ? 'plus' : 'minus';
-      var p = normCenter(target);
-      setPos(c, p.x, p.y);
-    }
-  }
-
-  /* 电池跟着电池盒走（盒动、电池叠在盒上） */
-  function syncBatteryOf(box) {
-    batteries.forEach(function (b) {
-      if (b.box === box.id) setPos(b, box.x, box.y);
+  function occupiedByOther(h, type, key) {
+    return heads.some(function (o) {
+      return o !== h && o.snapped && o.targetType === type && o.targetKey === key;
     });
   }
+  /* 判断“夹没夹住”不只看金属嘴尖，也看夹身中心和红线出口，
+     这样用户把夹子放在接线柱/钢丝上时不会因为嘴尖偏一点就吸不上 */
+  function headGrabPoints(h) {
+    return [{ x: h.x, y: h.y }, centerOf(h), exitOf(h)];
+  }
+  function trySnap(h) {
+    var points = headGrabPoints(h);
+    var best = null;
 
-  /* 把已吸附的材料对齐到锚点，并算出亮灭 */
-  function settle() {
-    boxes.forEach(function (b) {
-      if (b.powered) {
-        var sp = normCenter(slotEl); setPos(b, sp.x, sp.y);
-        syncBatteryOf(b);
+    // 1) 电池盒左右接线柱：每个接线柱只允许一个夹头，左/右都可自由选择
+    var bt = batteryTargets();
+    ['left', 'right'].forEach(function (key) {
+      if (occupiedByOther(h, 'battery', key)) return;
+      var t = bt[key], d = Infinity;
+      points.forEach(function (pt) { d = Math.min(d, distPx(pt, t)); });
+      if (!best || d < best.d) {
+        best = { type: 'battery', key: key, x: t.x, y: t.y, d: d };
       }
     });
-    // 先按通电状态显示 +/− 接线柱，否则 plusEl/minusEl 还是 display:none，
-    // getBoundingClientRect 全为 0，会把夹子吸到左上角。
-    terminalsEl.classList.toggle('show', !!poweredBox());
-    if (wire.inSand) { var wp = normCenter(wireAnchorEl); setPos(wire, wp.x, wp.y); }
-    if (clips.red.at) { var rp = normCenter(plusEl); setPos(clips.red, rp.x, rp.y); }
-    if (clips.black.at) { var mp = normCenter(minusEl); setPos(clips.black, mp.x, mp.y); }
-    recompute();
+
+    // 2) 钢丝：投影到整条线段，夹在钢丝任意位置都算夹住
+    var steelDist = Infinity, steelPoint = null;
+    points.forEach(function (pt) {
+      var q = projectOnSteel(pt);
+      var d = distPx(pt, q);
+      if (d < steelDist) { steelDist = d; steelPoint = q; }
+    });
+    if (steelPoint && (!best || steelDist < best.d)) {
+      best = { type: 'steel', key: null, x: steelPoint.x, y: steelPoint.y, t: steelPoint.t, d: steelDist };
+    }
+
+    if (best && best.d <= snapRadiusPx()) {
+      h.x = best.x; h.y = best.y;
+      h.snapped = true;
+      h.targetType = best.type;
+      h.targetKey = best.key;
+      h.t = best.type === 'steel' ? best.t : null;
+      h.el.classList.add('pulse');
+      setTimeout(function () { h.el.classList.remove('pulse'); }, 400);
+    }
+  }
+  function followSnapped() {
+    var bt = batteryTargets();
+    heads.forEach(function (h) {
+      if (!h.snapped) return;
+      if (h.targetType === 'battery') {
+        var t = bt[h.targetKey];
+        if (t) { h.x = t.x; h.y = t.y; }
+      } else if (h.targetType === 'steel' && h.t != null) {
+        var p = pointOnSteel(h.t);
+        h.x = p.x; h.y = p.y;
+      }
+    });
   }
 
-  function recompute() {
-    var pb = poweredBox();
-    // 没有通电的电池盒时，夹子不能挂在接线柱上
-    if (!pb || !pb.battery) { clips.red.at = null; clips.black.at = null; }
-    if (clips.red.at && clips.red.at !== 'plus') clips.red.at = null;
-    if (clips.black.at && clips.black.at !== 'minus') clips.black.at = null;
-    lit = !!(pb && pb.battery && wire.inSand &&
-      clips.red.at === 'plus' && clips.black.at === 'minus');
-    render();
+  /* ---------- 旋转夹头：拖每个夹头旁边的小圆钮 ---------- */
+  function bindRotate(h) {
+    var handle = h.handle;
+    if (!handle) return;
+    var rotating = false, pid = null;
+    var startAngle = 0, startPointerAngle = 0;
+
+    handle.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();                 // 只旋转，不要同时触发夹头拖动
+      rotating = true; pid = e.pointerId;
+      var rect = stage.getBoundingClientRect();
+      var jx = rect.left + h.x * rect.width;
+      var jy = rect.top + h.y * rect.height;
+      startAngle = h.angle;
+      startPointerAngle = Math.atan2(e.clientY - jy, e.clientX - jx);
+      h.el.classList.add('rotating');
+      try { handle.setPointerCapture(e.pointerId); } catch (err) {}
+    });
+
+    handle.addEventListener('pointermove', function (e) {
+      if (!rotating || e.pointerId !== pid) return;
+      var rect = stage.getBoundingClientRect();
+      var jx = rect.left + h.x * rect.width;
+      var jy = rect.top + h.y * rect.height;
+      var a = Math.atan2(e.clientY - jy, e.clientX - jx);
+      h.angle = startAngle + (a - startPointerAngle);
+      var c = clampPos(h, h.x, h.y);
+      h.x = c.x; h.y = c.y;
+      render();
+    });
+
+    function endRotate(e) {
+      if (!rotating || e.pointerId !== pid) return;
+      rotating = false;
+      h.el.classList.remove('rotating');
+      try { handle.releasePointerCapture(e.pointerId); } catch (err) {}
+      render();
+    }
+    handle.addEventListener('pointerup', endRotate);
+    handle.addEventListener('pointercancel', endRotate);
+
+    // 键盘左右方向键也能转 15°，方便投屏时精细调整
+    handle.addEventListener('keydown', function (e) {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      h.angle += (e.key === 'ArrowLeft' ? -1 : 1) * Math.PI / 12;
+      var c = clampPos(h, h.x, h.y);
+      h.x = c.x; h.y = c.y;
+      render();
+    });
   }
 
-  function statusText() {
-    var pb = poweredBox();
-    if (lit) return '电路接通，钢丝亮了！';
-    var anyBattery = false;
-    boxes.forEach(function (b) { if (b.battery) anyBattery = true; });
-    if (!anyBattery) return '把电池拖进电池盒，装好电池';
-    if (!pb || !pb.battery) return '把装好电池的电池盒拖到沙盘左侧的电源位';
-    if (!wire.inSand) return '把细钢丝放进沙盘中央';
-    if (clips.red.at !== 'plus') return '把红色鳄鱼夹接到 + 接线位';
-    if (clips.black.at !== 'minus') return '把黑色鳄鱼夹接到 − 接线位';
-    return '检查连接，让电路接通';
+  /* ---------- 完成判断 ---------- */
+  function conditions() {
+    // 每条夹线必须一头接电池、一头接钢丝（左右可自由组合）
+    var connOK = conns.every(function (c) {
+      var a = c.a, b = c.b;
+      if (!a.snapped || !b.snapped) return false;
+      return (a.targetType === 'battery' && b.targetType === 'steel') ||
+             (a.targetType === 'steel' && b.targetType === 'battery');
+    });
+    // 电池盒左右两个接线柱都要用上
+    var bothTerminals = ['left', 'right'].every(function (key) {
+      return heads.some(function (h) {
+        return h.snapped && h.targetType === 'battery' && h.targetKey === key;
+      });
+    });
+    var steelOnSand = inSand(steel.x, steel.y);
+    // 两条红色导线都要有一段被沙盘遮住
+    var buried = conns.every(function (c) { return coverageRatio(c) >= BURIED_MIN; });
+    return {
+      connOK: connOK,
+      bothTerminals: bothTerminals,
+      steelOnSand: steelOnSand,
+      buried: buried
+    };
+  }
+
+  function computeComplete() {
+    var c = conditions();
+    return c.connOK && c.bothTerminals && c.steelOnSand && c.buried;
+  }
+
+  /* 底部提示具体缺哪一步，而不是只说“继续调整” */
+  function missingHint() {
+    var c = conditions();
+    if (!c.bothTerminals) return '把两根夹线分别接到电池盒两端';
+    if (!c.connOK) return '每根夹线要一头接电池盒、一头夹钢丝';
+    if (!c.steelOnSand) return '把钢丝放到沙盘上';
+    if (!c.buried) return '把红色导线埋进沙盘';
+    return '';
+  }
+
+  function clearHeat() {
+    if (heatTimer) { clearTimeout(heatTimer); heatTimer = null; }
+    heated = false;
+  }
+
+  function updateStatus() {
+    complete = computeComplete();
+
+    // 正确连接并埋好线后，等待几秒让钢丝发热
+    if (complete) {
+      if (!heated && !heatTimer) {
+        heatTimer = setTimeout(function () {
+          heatTimer = null;
+          complete = computeComplete();     // 等待期间可能又被挪开
+          if (complete) heated = true;
+          render();
+        }, HEAT_DELAY);
+      }
+    } else {
+      clearHeat();
+    }
+
+    statusEl.classList.toggle('ok', complete && !heated);
+    statusEl.classList.toggle('hot', heated);
+    if (heated) {
+      statusEl.textContent = '钢丝被烫红了！';
+    } else if (complete) {
+      statusEl.textContent = '连接完成，钢丝正在发热…';
+    } else if (hasMoved) {
+      statusEl.textContent = missingHint() || '继续调整器材位置';
+    } else {
+      statusEl.textContent = '拖动夹头和红色导线，完成连接';
+    }
+  }
+
+  function placeSteelTag() {
+    if (!steelTag) return;
+    steelTag.style.left = (steel.x * 100).toFixed(2) + '%';
+    steelTag.style.top = Math.max(3, (steel.y - 0.075) * 100).toFixed(2) + '%';
   }
 
   function render() {
-    boxes.forEach(function (b) {
-      b.el.classList.toggle('powered', !!b.powered);
-      b.el.classList.toggle('filled', !!b.battery);
+    pieces.forEach(place);
+    placeSteelTag();
+    heads.forEach(function (h) {
+      placeHead(h);
+      placeHandle(h);
+      h.el.classList.toggle('snapped', h.snapped);
     });
-    batteries.forEach(function (b) { b.el.classList.toggle('attached', !!b.box); });
-    wire.el.classList.toggle('in-sand', wire.inSand);
-    wire.el.classList.toggle('lit', lit);
-    sand.classList.toggle('lit', lit);
-    terminalsEl.classList.toggle('show', !!poweredBox());
-    clips.red.el.classList.toggle('attached', clips.red.at === 'plus');
-    clips.black.el.classList.toggle('attached', clips.black.at === 'minus');
-    statusEl.textContent = statusText();
-    statusEl.classList.toggle('ok', lit);
-    drawCables();
+    drawWires();
+    updateStatus();   // 先确定是否已经发红
+    drawHeat();       // 再叠加红热效果
   }
 
-  function drawCables() {
-    var sr = sand.getBoundingClientRect();
-    cablesEl.setAttribute('viewBox', '0 0 ' + Math.max(1, sr.width) + ' ' + Math.max(1, sr.height));
-    while (cablesEl.firstChild) cablesEl.removeChild(cablesEl.firstChild);
-    if (!wire.inSand) return;
-    var leftEnd = relCenter(wire.el.querySelector('[data-anchor="wire-left"]'), sand);
-    var rightEnd = relCenter(wire.el.querySelector('[data-anchor="wire-right"]'), sand);
-    if (clips.red.at === 'plus') addCable(relCenter(plusEl, sand), leftEnd, '#D9452F', sr);
-    if (clips.black.at === 'minus') addCable(relCenter(minusEl, sand), rightEnd, '#262321', sr);
-  }
+  /* ---------- 钢丝红热效果 ---------- */
+  function drawHeat() {
+    var sw = stage.clientWidth || 1, sh = stage.clientHeight || 1;
+    heatSvg.setAttribute('viewBox', '0 0 ' + sw + ' ' + sh);
+    while (heatSvg.firstChild) heatSvg.removeChild(heatSvg.firstChild);
+    heatSvg.classList.toggle('on', heated);
+    if (!heated) return;
 
-  function addCable(a, b, color, sr) {
-    var mx = (a.x + b.x) / 2;
-    var sag = Math.max(22, sr.height * 0.12);
-    var my = Math.max(a.y, b.y) + sag;
-    var path = document.createElementNS(SVGNS, 'path');
-    path.setAttribute('d', 'M' + a.x + ',' + a.y + ' Q' + mx + ',' + my + ' ' + b.x + ',' + b.y);
-    path.setAttribute('fill', 'none');
-    path.setAttribute('stroke', color);
-    path.setAttribute('stroke-width', '6');
-    path.setAttribute('stroke-linecap', 'round');
-    path.setAttribute('opacity', '.92');
-    cablesEl.appendChild(path);
-    // 沙土盖住导线中段，做出“埋在沙里”的感觉
-    var qx = (a.x + 2 * mx + b.x) / 4;
-    var qy = (a.y + 2 * my + b.y) / 4;
-    var mound = document.createElementNS(SVGNS, 'ellipse');
-    mound.setAttribute('cx', qx);
-    mound.setAttribute('cy', qy - 2);
-    mound.setAttribute('rx', Math.max(18, sr.width * 0.026));
-    mound.setAttribute('ry', Math.max(7, sr.height * 0.016));
-    mound.setAttribute('fill', '#EBCB9A');
-    mound.setAttribute('opacity', '.95');
-    cablesEl.appendChild(mound);
-  }
-
-  /* ---------- 初始位置：材料区里按行排开 ---------- */
-  function initialLayout() {
-    var lr = lab.getBoundingClientRect(), tr = tray.getBoundingClientRect();
-    var tw = tr.width, th = tr.height, tx = tr.left - lr.left, ty = tr.top - lr.top;
-    var order = boxes.slice().concat(batteries.slice(), [wire], [clips.red, clips.black]);
-    var n = order.length;
-    var cols, rows;
-    if (lr.width < 560) { cols = 3; rows = 3; }
-    else if (lr.width < 980) { cols = 5; rows = 2; }
-    else { cols = 9; rows = 1; }
-    var placed = 0;
-    var padX = rows > 1 ? 10 : 6;
-    var padTop = rows === 3 ? 20 : 8;
-    var padBottom = 8;
-    var availW = tw - padX * 2, availH = th - padTop - padBottom;
-    for (var r = 0; r < rows; r++) {
-      var inRow = Math.min(cols, n - placed);
-      if (inRow <= 0) break;
-      for (var c = 0; c < inRow; c++) {
-        var p = order[placed];
-        var x = tx + padX + availW * ((c + 0.5) / inRow);
-        var y = ty + padTop + availH * ((r + 0.5) / rows);
-        setPos(p, x / lr.width, y / lr.height);
-        placed++;
-      }
+    var seg = steelSegment();
+    var a = { x: seg.a.x * sw, y: seg.a.y * sh };
+    var b = { x: seg.b.x * sw, y: seg.b.y * sh };
+    function line(color, width, opacity) {
+      var el = document.createElementNS(SVGNS, 'line');
+      el.setAttribute('x1', a.x.toFixed(2)); el.setAttribute('y1', a.y.toFixed(2));
+      el.setAttribute('x2', b.x.toFixed(2)); el.setAttribute('y2', b.y.toFixed(2));
+      el.setAttribute('stroke', color);
+      el.setAttribute('stroke-width', String(width));
+      el.setAttribute('stroke-linecap', 'round');
+      el.setAttribute('opacity', String(opacity));
+      heatSvg.appendChild(el);
     }
+    line('rgba(255,120,40,.30)', 15, 1);   // 外发光
+    line('rgba(255,90,20,.55)', 9, 1);
+    line('#FF5A1F', 5, 1);                 // 暗红
+    line('#FFE0A8', 2, 1);                 // 白热芯
   }
 
+  /* ---------- 恢复初始位置 ---------- */
   function resetAll() {
-    boxes.forEach(function (b) { b.battery = null; b.powered = false; });
-    batteries.forEach(function (b) { b.box = null; });
-    wire.inSand = false;
-    clips.red.at = null; clips.black.at = null;
-    lit = false;
-    initialLayout();
+    battery.x = INIT.battery.x; battery.y = INIT.battery.y;
+    tray.x = INIT.tray.x; tray.y = INIT.tray.y;
+    steel.x = INIT.steel.x; steel.y = INIT.steel.y;
+    conns.forEach(function (conn, i) {
+      [conn.a, conn.b].forEach(function (h) {
+        h.el.classList.remove('snapped', 'rotating');
+        h.x = h.init.x; h.y = h.init.y; h.angle = 0;
+        h.snapped = false;
+        h.targetType = null; h.targetKey = null; h.t = null;
+      });
+      // 红线回到两侧绕下去的初始形状
+      conn.mid = { x: INIT.mids[i].x, y: INIT.mids[i].y };
+      conn.midMoved = true;
+    });
+    hasMoved = false;
+    complete = false;
+    clearHeat();
+    measure();
     render();
   }
 
-  /* ---------- 活动准备 ---------- */
-  function setPrep(open) {
-    prepCard.classList.toggle('show', open);
-    prepCard.setAttribute('aria-hidden', open ? 'false' : 'true');
-    prepBtn.classList.toggle('on', open);
-    prepBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
-  }
-  prepBtn.addEventListener('click', function (e) {
-    e.stopPropagation();
-    setPrep(!prepCard.classList.contains('show'));
-  });
-  prepCard.addEventListener('click', function () { setPrep(false); });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setPrep(false); });
-
-  resetBtn.addEventListener('click', function () { resetAll(); });
-
-  window.addEventListener('resize', function () { settle(); });
-
-  /* ---------- __APP__ ---------- */
+  /* ---------- 与教师端 / 学生端对接的 __APP__ ---------- */
   function getAnswer() {
-    var pb = poweredBox();
     return {
-      lab: {
-        lit: lit,
-        powered: !!pb,
-        poweredBox: pb ? pb.id : null,
-        wire: wire.inSand,
-        clips: { red: clips.red.at, black: clips.black.at },
-        batteries: batteries.map(function (b) { return { id: b.id, box: b.box }; }),
-        boxes: boxes.map(function (b) { return { id: b.id, powered: !!b.powered, battery: b.battery }; })
-      }
+      task: 'task3',
+      complete: complete,
+      heated: heated,
+      buried: [coverageRatio(conns[0]) >= BURIED_MIN, coverageRatio(conns[1]) >= BURIED_MIN],
+      steelOnSand: inSand(steel.x, steel.y),
+      clips: heads.map(function (h) {
+        return {
+          id: h.el.id, snapped: h.snapped, target: h.targetType,
+          key: h.targetKey, t: h.t, angle: round4(h.angle)
+        };
+      })
     };
   }
 
   function getLayout() {
     return {
-      v: 1,
+      v: 4,
       pieces: {
-        wire: { x: round4(wire.x), y: round4(wire.y), inSand: wire.inSand },
-        boxes: boxes.map(function (b) {
-          return { id: b.id, x: round4(b.x), y: round4(b.y), powered: !!b.powered, battery: b.battery };
+        battery: { x: round4(battery.x), y: round4(battery.y) },
+        tray: { x: round4(tray.x), y: round4(tray.y) },
+        steel: { x: round4(steel.x), y: round4(steel.y) },
+        clips: heads.map(function (h) {
+          return {
+            id: h.el.id,
+            x: round4(h.x), y: round4(h.y), angle: round4(h.angle),
+            snapped: !!h.snapped, targetType: h.targetType,
+            targetKey: h.targetKey, t: h.t
+          };
         }),
-        batteries: batteries.map(function (b) {
-          return { id: b.id, x: round4(b.x), y: round4(b.y), box: b.box };
-        }),
-        clips: {
-          red: { x: round4(clips.red.x), y: round4(clips.red.y), at: clips.red.at },
-          black: { x: round4(clips.black.x), y: round4(clips.black.y), at: clips.black.at }
-        }
-      }
+        wires: conns.map(function (c) {
+          return {
+            mid: c.mid ? { x: round4(c.mid.x), y: round4(c.mid.y) } : null,
+            midMoved: !!c.midMoved
+          };
+        })
+      },
+      heated: heated
     };
   }
 
-  function num(v, d) { return (typeof v === 'number' && isFinite(v)) ? v : d; }
-
   function applyLayout(l) {
-    // 空对象、null、非对象或没有 pieces 的旧数据 → 回到初始态
-    if (!l || typeof l !== 'object' || !l.pieces || typeof l.pieces !== 'object') { resetAll(); return; }
+    // 兼容 v3 旧数据；v2 及更早直接回到初始态
+    if (!l || typeof l !== 'object' || (l.v !== 3 && l.v !== 4) || !l.pieces) { resetAll(); return; }
     var p = l.pieces;
-    if (p.wire) {
-      setPos(wire, num(p.wire.x, wire.x), num(p.wire.y, wire.y));
-      wire.inSand = !!p.wire.inSand;
+
+    function setPiece(target, src) {
+      if (!src) return;
+      var c = clampPos(target, num(src.x, target.x), num(src.y, target.y));
+      target.x = c.x; target.y = c.y;
     }
-    boxes.forEach(function (b) { b.battery = null; b.powered = false; });
-    batteries.forEach(function (b) { b.box = null; });
-    if (Array.isArray(p.boxes)) {
-      p.boxes.forEach(function (it) {
-        var b = it && boxById(it.id); if (!b) return;
-        if (it.x != null) setPos(b, num(it.x, b.x), num(it.y, b.y));
-        b.powered = !!it.powered;
+    setPiece(battery, p.battery);
+    setPiece(tray, p.tray);
+    setPiece(steel, p.steel);
+
+    var byId = {};
+    heads.forEach(function (h) { byId[h.el.id] = h; });
+    heads.forEach(function (h) { h.snapped = false; h.targetType = null; h.targetKey = null; h.t = null; });
+
+    if (Array.isArray(p.clips)) {
+      p.clips.forEach(function (it) {
+        if (!it || !it.id || !byId[it.id]) return;
+        var h = byId[it.id];
+        h.angle = num(it.angle, 0);
+        var c = clampPos(h, num(it.x, h.x), num(it.y, h.y));
+        h.x = c.x; h.y = c.y;
+        h.snapped = !!it.snapped;
+        h.targetType = it.targetType || null;
+        h.targetKey = it.targetKey || null;
+        h.t = (it.t == null) ? null : it.t;
+        // 数据不完整时宁可当作未连接
+        if (h.snapped && !h.targetType) h.snapped = false;
       });
     }
-    if (Array.isArray(p.batteries)) {
-      p.batteries.forEach(function (it) {
-        var bat = it && batteryById(it.id); if (!bat) return;
-        if (it.x != null) setPos(bat, num(it.x, bat.x), num(it.y, bat.y));
-        var box = it.box ? boxById(it.box) : null;
-        if (box) { bat.box = box.id; box.battery = bat.id; }
+
+    // 红线中段：有记录就还原；没有记录就恢复成自动下垂
+    conns.forEach(function (c) { c.mid = null; c.midMoved = false; });
+    if (Array.isArray(p.wires)) {
+      p.wires.forEach(function (w, i) {
+        var c = conns[i];
+        if (!c || !w) return;
+        c.midMoved = !!w.midMoved;
+        if (w.mid && typeof w.mid.x === 'number' && typeof w.mid.y === 'number') {
+          c.mid = { x: clamp(w.mid.x, 0.02, 0.98), y: clamp(w.mid.y, 0.02, 0.98) };
+        }
+        if (!c.midMoved) c.mid = null;
       });
     }
-    // 兼容只记录了 boxes[].battery 的布局
-    boxes.forEach(function (b) {
-      if (!b.battery) return;
-      var bat = batteryById(b.battery);
-      if (bat) { bat.box = b.id; } else { b.battery = null; }
-    });
-    if (p.clips) {
-      if (p.clips.red) {
-        clips.red.at = p.clips.red.at === 'plus' ? 'plus' : null;
-        setPos(clips.red, num(p.clips.red.x, clips.red.x), num(p.clips.red.y, clips.red.y));
-      }
-      if (p.clips.black) {
-        clips.black.at = p.clips.black.at === 'minus' ? 'minus' : null;
-        setPos(clips.black, num(p.clips.black.x, clips.black.x), num(p.clips.black.y, clips.black.y));
-      }
-    }
-    settle();
+
+    measure();
+    followSnapped();          // 已吸附的夹头对齐到还原后的连接点
+    heated = !!l.heated;
+    hasMoved = true;
+    render();
   }
 
+  /* ---------- 教师端截图 ---------- */
   function snapshot() {
     try {
+      var W = 1600, H = 900;
       var cv = document.createElement('canvas');
-      cv.width = 1280; cv.height = 720;
+      cv.width = W; cv.height = H;
       var ctx = cv.getContext('2d');
-      var g = ctx.createLinearGradient(0, 0, 0, 720);
-      g.addColorStop(0, '#16304d'); g.addColorStop(0.48, '#0b1728'); g.addColorStop(1, '#050a12');
-      ctx.fillStyle = g; ctx.fillRect(0, 0, 1280, 720);
-      ctx.fillStyle = '#EAF3FF';
-      ctx.font = 'bold 46px "Microsoft YaHei","PingFang SC",sans-serif';
+      var g = ctx.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, '#FDFEFB');
+      g.addColorStop(0.65, '#F6F9F0');
+      g.addColorStop(1, '#EFF4E9');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+
+      var sr = stage.getBoundingClientRect();
+      var sx = W / (sr.width || 1), sy = H / (sr.height || 1);
+
+      // 红色导线先画，之后沙盘盖住中间段（自然下垂的软线）
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      var scX = W / (stage.clientWidth || 1), scY = H / (stage.clientHeight || 1);
+      conns.forEach(function (conn) {
+        var g = wireGeometry(conn);
+        function path() {
+          ctx.beginPath();
+          ctx.moveTo(g.A.x * scX, g.A.y * scY);
+          ctx.bezierCurveTo(g.c1.x * scX, g.c1.y * scY, g.c2.x * scX, g.c2.y * scY, g.M.x * scX, g.M.y * scY);
+          ctx.bezierCurveTo(g.c3.x * scX, g.c3.y * scY, g.c4.x * scX, g.c4.y * scY, g.B.x * scX, g.B.y * scY);
+        }
+        ctx.strokeStyle = 'rgba(110,20,12,.22)';
+        ctx.lineWidth = Math.max(9, W * 0.0068);
+        path(); ctx.stroke();
+        ctx.strokeStyle = '#D22E27';
+        ctx.lineWidth = Math.max(5, W * 0.0038);
+        path(); ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,184,164,.55)';
+        ctx.lineWidth = Math.max(1.2, W * 0.001);
+        path(); ctx.stroke();
+      });
+      ctx.restore();
+
+      function drawImg(el) {
+        if (!el || !el.complete || !el.naturalWidth) return;
+        var r = el.getBoundingClientRect();
+        ctx.drawImage(el,
+          (r.left - sr.left) * sx, (r.top - sr.top) * sy,
+          r.width * sx, r.height * sy);
+      }
+
+      // 与页面一致的图层顺序：沙盘 → 钢丝深色描边 + 钢丝 + 红热 → 夹头 → 电池盒
+      drawImg(tray.el);
+      var steelEdge = steelSegment();
+      ctx.save();
+      ctx.strokeStyle = 'rgba(30,30,28,.55)';
+      ctx.lineWidth = Math.max(4, W * 0.0035);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(steelEdge.a.x * W, steelEdge.a.y * H);
+      ctx.lineTo(steelEdge.b.x * W, steelEdge.b.y * H);
+      ctx.stroke();
+      ctx.restore();
+      drawImg(steel.el);
+
+      if (heated) {
+        var seg = steelSegment();
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.shadowColor = 'rgba(255,90,20,.85)';
+        ctx.shadowBlur = 26;
+        ctx.strokeStyle = '#FF5A1F';
+        ctx.lineWidth = Math.max(8, W * 0.007);
+        ctx.beginPath();
+        ctx.moveTo(seg.a.x * W, seg.a.y * H);
+        ctx.lineTo(seg.b.x * W, seg.b.y * H);
+        ctx.stroke();
+        ctx.shadowBlur = 10;
+        ctx.strokeStyle = '#FFE0A8';
+        ctx.lineWidth = Math.max(3, W * 0.0025);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 夹头按“绕金属嘴尖旋转”的方式画，不能直接用外接矩形，否则会变形
+      heads.forEach(function (h) {
+        var img = h.el.querySelector('.clip-img');
+        if (!img || !img.complete || !img.naturalWidth) return;
+        var pw = h.el.offsetWidth * (W / (sr.width || 1));
+        var ph = h.el.offsetHeight * (H / (sr.height || 1));
+        var jaw = JAW[h.side];
+        ctx.save();
+        ctx.translate(h.x * W, h.y * H);
+        ctx.rotate(h.angle);
+        ctx.drawImage(img, -jaw.x * pw, -jaw.y * ph, pw, ph);
+        ctx.restore();
+      });
+      drawImg(battery.el);
+
+      // 标题与状态
+      ctx.fillStyle = '#2C332B';
+      ctx.font = '800 38px "PingFang SC","Microsoft YaHei",sans-serif';
       ctx.textBaseline = 'top';
-      ctx.fillText('任务三 · 给钢丝通电', 64, 54);
-      ctx.fillStyle = '#8AB4FF'; ctx.fillRect(64, 116, 96, 6);
-      var pb = poweredBox();
-      var filled = 0;
-      boxes.forEach(function (b) { if (b.battery) filled++; });
-      var lines = [
-        '状态：' + statusText(),
-        '电池：' + filled + ' / 3 已装入电池盒',
-        '电源位：' + (pb ? (pb.id + (pb.battery ? '（已装电池）' : '（无电池）')) : '空'),
-        '钢丝：' + (wire.inSand ? '已放入沙盘' : '未放入'),
-        '鳄鱼夹：红=' + (clips.red.at || '未接') + '，黑=' + (clips.black.at || '未接'),
-        '点亮：' + (lit ? '是' : '否')
-      ];
-      ctx.font = '28px "Microsoft YaHei","PingFang SC",sans-serif';
-      ctx.fillStyle = '#B9C9E0';
-      lines.forEach(function (t, i) { ctx.fillText(t, 64, 190 + i * 52); });
-      return cv.toDataURL('image/jpeg', 0.82);
-    } catch (e) { return ''; }
+      ctx.fillText('任务三 · 给钢丝通电', 54, 50);
+
+      var label = heated ? '钢丝被烫红了！'
+        : (complete ? '连接完成，钢丝正在发热…'
+        : (hasMoved ? '继续调整器材位置' : '拖动器材，完成连接'));
+      ctx.font = '700 28px "PingFang SC","Microsoft YaHei",sans-serif';
+      ctx.fillStyle = heated ? '#A63A17' : (complete ? '#2E6B33' : '#56644F');
+      ctx.fillText(label, 54, H - 72);
+
+      return cv.toDataURL('image/jpeg', 0.86);
+    } catch (e) {
+      return '';
+    }
   }
 
-  boxes.forEach(function (b) { bindPiece(b, 'box'); });
-  batteries.forEach(function (b) { bindPiece(b, 'battery'); });
-  bindPiece(wire, 'wire');
-  bindPiece(clips.red, 'clip');
-  bindPiece(clips.black, 'clip');
+  /* ---------- 教师说明：只在教师端初始化 ---------- */
+  function renderTeacherNotes() {
+    document.getElementById('prepTitle').textContent = teacherNotes.title;
+    var body = document.getElementById('prepBody');
+    body.innerHTML = '';
 
-  resetAll();
+    var ol = document.createElement('ol');
+    ol.className = 'prep-list';
+    teacherNotes.steps.forEach(function (step, i) {
+      var li = document.createElement('li');
+      var b = document.createElement('b');
+      b.textContent = (i + 1) + '.';
+      var span = document.createElement('span');
+      span.textContent = step;
+      li.appendChild(b);
+      li.appendChild(span);
+      ol.appendChild(li);
+    });
+    body.appendChild(ol);
+
+    var warn = document.createElement('div');
+    warn.className = 'prep-warn';
+    warn.textContent = '⚠ ' + teacherNotes.warning;
+    body.appendChild(warn);
+  }
+
+  function setPrep(open) {
+    if (!IS_TEACHER) return;
+    prepMask.hidden = !open;
+    prepBtn.classList.toggle('on', open);
+    prepBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) {
+      prepClose.focus();
+    } else {
+      prepBtn.focus();
+    }
+  }
+
+  if (IS_TEACHER) {
+    renderTeacherNotes();
+    prepBtn.hidden = false;
+
+    prepBtn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      setPrep(prepMask.hidden);
+    });
+    prepClose.addEventListener('click', function () { setPrep(false); });
+    // 点击遮罩关闭；点击卡片内部不关闭
+    prepMask.addEventListener('click', function (e) {
+      if (e.target === prepMask) setPrep(false);
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && !prepMask.hidden) setPrep(false);
+    });
+  } else {
+    // 学生端彻底不显示灯泡和说明入口
+    prepBtn.hidden = true;
+    prepMask.hidden = true;
+  }
+
+  /* ---------- 启动 ---------- */
+  pieces.forEach(bindDrag);
+  heads.forEach(function (h) { bindDrag(h); bindRotate(h); });
+  initWires();
+
+  resetBtn.addEventListener('click', resetAll);
+  stage.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+  // 图片加载完后重新量尺寸（img 高度依赖原始比例），保证导线端点和吸附点准确
+  Array.prototype.forEach.call(document.querySelectorAll('.piece, .clip-img'), function (img) {
+    if (img.complete) return;
+    img.addEventListener('load', function () {
+      measure();
+      followSnapped();
+      render();
+    });
+  });
+
+  var resizeTimer = null;
+  window.addEventListener('resize', function () {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(function () {
+      measure();
+      followSnapped();
+      render();
+    }, 60);
+  });
+
+  measure();
+  render();
+  document.getElementById('handleLayer').classList.add('ready');
+  window.addEventListener('load', function () {
+    measure();
+    followSnapped();
+    render();
+  });
 
   window.__APP__ = {
     ready: true,

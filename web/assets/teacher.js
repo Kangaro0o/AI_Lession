@@ -43,7 +43,8 @@
     var f = frameOf(task);
     if (!f) return null;
     if (!f.getAttribute('src') || f.getAttribute('src') === 'about:blank') {
-      f.src = 'assets/' + task + '.html';
+      // 任务三：教师大屏要显示右上角的“活动准备及注意事项”灯泡
+      f.src = 'assets/' + task + '.html' + (task === 'task3' ? '?role=teacher' : '');
       f.addEventListener('load', function () {
         var ld = $('#load' + task.slice(4));
         if (ld) ld.classList.add('hide');
