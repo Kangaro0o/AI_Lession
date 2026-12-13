@@ -855,7 +855,7 @@ body.home .home-page{display:flex;}
 }
 
 /* 批注 */
-.annot-canvas{position:fixed;inset:0;z-index:88;display:none;touch-action:none;}
+.annot-canvas{position:fixed;inset:0;width:100%;height:100%;z-index:88;display:none;touch-action:none;}
 .annot-canvas.on{display:block;pointer-events:none;}
 .annot-canvas.drawing{pointer-events:auto;cursor:crosshair;}
 .annot-btn{

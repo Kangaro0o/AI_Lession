@@ -627,6 +627,9 @@
     ADPR = Math.min(window.devicePixelRatio || 1, 2);
     ACV.width = Math.floor(window.innerWidth * ADPR);
     ACV.height = Math.floor(window.innerHeight * ADPR);
+    // CSS 显示尺寸必须等于视口，否则高 DPI 下画布被放大，批注位置会偏移
+    ACV.style.width = window.innerWidth + 'px';
+    ACV.style.height = window.innerHeight + 'px';
     ACTX.setTransform(ADPR, 0, 0, ADPR, 0, 0);
     redraw();
   }
