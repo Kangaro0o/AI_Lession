@@ -138,13 +138,13 @@ body{
   /* 左列宽度跟着左侧框走（框宽由脚本按图片大小算出，见 fitPools），其余宽度给右侧两个分类框 */
   .poolcard{display:flex;flex-direction:column;min-height:0;}
   /* 宽屏（一体机 / 横屏平板）：左侧框贴着图片，图片离框边左、右、下各 10px */
-  @media (min-width:901px){
+  @media (min-width:901px), (min-width:601px) and (orientation:landscape){
     .poolcard{padding:10px;}
   }
   .poolcard h2{margin-bottom:8px;}
   /* 左侧图片池：两列，每张图固定 4:3，两列之间留出较大空隙，图片在自己的格子里水平、垂直居中 */
   .pool{flex:1;min-height:0;display:grid;grid-template-columns:repeat(2,auto);grid-template-rows:repeat(4,minmax(0,1fr));row-gap:clamp(6px,1vmin,12px);column-gap:clamp(32px,5.5vmin,72px);justify-content:center;}
-  .pool > .thing{width:auto;height:100%;aspect-ratio:4/3;justify-self:center;align-self:center;max-width:100%;}
+  .pool > .thing{width:var(--pw,auto);height:var(--ph,100%);aspect-ratio:4/3;justify-self:center;align-self:center;max-width:100%;}
   .thing{position:relative;overflow:hidden;padding:0;min-width:0;min-height:0;cursor:pointer;user-select:none;touch-action:none;-webkit-touch-callout:none;transition:.12s;}
   .thing img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;}
   .thing:hover{background:rgba(34,54,84,.96);}
@@ -202,8 +202,14 @@ body{
     .basket.named h2{font-size:17px;}
   }
   /* 宽屏：分类框内的图固定 4:3，大小由脚本算（见 fitPools），8 张都放进一个框也放得下 */
-  @media (min-width:901px){
+  @media (min-width:901px), (min-width:601px) and (orientation:landscape){
     .drop .thing{width:var(--dw, calc(25% - 7px));height:var(--dh, calc(50% - 4px));aspect-ratio:4/3;}
+  }
+  /* 横屏但宽度不到 900px（学生平板里嵌在页面中的窗口约 900px 宽）：仍然左右排版，
+     否则图会被压成约 50px 宽，看不清；竖屏才用上面的上下排版 */
+  @media (min-width:601px) and (orientation:landscape){
+    .main{grid-template-columns:auto minmax(0,1fr);grid-template-rows:minmax(0,1fr);}
+    .baskets{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) minmax(0,1fr);}
   }
   @media (max-width:700px){
     .think{grid-template-columns:1fr;grid-template-rows:1fr 1fr;}
@@ -213,6 +219,8 @@ body{
   body.review .main{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr);}
   body.review .poolcard{display:none;}
   body.review .baskets{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) minmax(0,1fr);}
+  /* 回放时图片区上方让出教师端右上角“返回”按钮的位置，按钮不压住图片 */
+  body.review .main{margin-top:48px;}
   body.mini .psub{display:none;}
   /* 学生端（mini）翻页箭头全部隐藏（保留节点与监听），页面由教师端控制 */
   body.mini .navbtn.arrow{display:none;}
@@ -306,7 +314,6 @@ body{
 
     <div class="main">
       <div class="card poolcard">
-        <h2><span class="legend" id="poolTip">还剩 8 张</span></h2>
         <div class="pool" id="pool"></div>
       </div>
       <div class="baskets">
@@ -355,7 +362,6 @@ body{
 
     <div class="main">
       <div class="card poolcard">
-        <h2><span class="legend" id="poolTip3">还剩 8 张</span></h2>
         <div class="pool" id="pool3"></div>
       </div>
       <div class="baskets">
@@ -605,19 +611,23 @@ body{
     goPage(p);
   });
 
-  /* 宽屏（一体机 / 横屏平板，页面宽度超过 900px）的排版，两端用同一套规则：
+  /* 左右排版（页面宽度超过 900px，或横屏且宽度 601px 以上），两端用同一套规则：
      - 左侧框贴着图片：框宽 = 两张图宽 + 列间空隙 + 框的内边距和边框
      - 分类框内的图保持 4:3：宽 = 一行 4 张的宽与两行的高度换算成的宽，两者取小 */
   function fitPools() {
-    var wide = window.matchMedia('(min-width:901px)').matches;
+    var wide = window.matchMedia('(min-width:901px), (min-width:601px) and (orientation:landscape)').matches;
     document.querySelectorAll('.poolcard').forEach(function (pc) {
       var pool = pc.querySelector('.pool');
-      if (!wide) { pc.style.width = ''; return; }                 // 窄屏上下排版，保持原样
       if (!pc.offsetWidth || !pool.offsetHeight) return;         // 这一页没显示时不量
       var cs = getComputedStyle(pool);
-      var pad = pc.offsetWidth - pool.offsetWidth;               // 框的左右内边距 + 边框
       var ph = (pool.offsetHeight - 3 * (parseFloat(cs.rowGap) || 0)) / 4;   // 每张图的高
-      pc.style.width = Math.ceil(2 * ph * 4 / 3 + (parseFloat(cs.columnGap) || 0) + pad) + 'px';
+      var pw = Math.floor(ph * 4 / 3);                           // 每张图的宽（向下取整，两列才放得下）
+      // 图片宽高在这里直接给成具体像素，不靠浏览器按 4:3 自动换算（较旧的平板内核不支持，会把图算成 0 宽）
+      pool.style.setProperty('--pw', pw + 'px');
+      pool.style.setProperty('--ph', Math.floor(ph) + 'px');
+      if (!wide) { pc.style.width = ''; return; }                 // 竖屏上下排版，保持原样
+      var pad = pc.offsetWidth - pool.offsetWidth;               // 框的左右内边距 + 边框
+      pc.style.width = Math.ceil(2 * pw + (parseFloat(cs.columnGap) || 0) + pad) + 'px';
     });
     document.querySelectorAll('.drop').forEach(function (dz) {
       if (!wide) { dz.style.removeProperty('--dw'); dz.style.removeProperty('--dh'); return; }
@@ -627,7 +637,7 @@ body{
       var ch = dz.clientHeight - parseFloat(ds.paddingTop) - parseFloat(ds.paddingBottom);
       var w = Math.min((cw - 3 * g) / 4, (ch - g) / 2 * 4 / 3);
       dz.style.setProperty('--dw', (Math.floor(w) - 1) + 'px');  // 留 1px 余量，避免刚好贴边时换行
-      dz.style.setProperty('--dh', 'auto');
+      dz.style.setProperty('--dh', Math.floor((Math.floor(w) - 1) * 0.75) + 'px');
     });
   }
   // 翻页、窗口缩放、单组回放（分类框变大变小）之后都要重新量一遍
@@ -789,7 +799,6 @@ body{
     function () {
       var n = S2.count();
       document.getElementById('cnt').textContent = n;
-      document.getElementById('poolTip').textContent = '还剩 ' + (8 - n) + ' 张';
       // 这个按钮随时可以点：没分完也能进入第 3 页（思考页）
       next3.disabled = false;
     });
@@ -797,11 +806,7 @@ body{
   /* ==================== 第 4 页：给光源分分类 —— 自然光源 / 人造光源 ====================
      点燃的蜡烛是人造光源；提交任务用学生端外层左下角的按钮。 */
   var S3 = makeSorter(DATA3, { nat: document.getElementById('nat'), man: document.getElementById('man') },
-    document.getElementById('pool3'),
-    function () {
-      var n = S3.count();
-      document.getElementById('poolTip3').textContent = '还剩 ' + (8 - n) + ' 张';
-    });
+    document.getElementById('pool3'));
 
   /* ==================== 大屏快照 / 提交 / 排版还原 ==================== */
   LC.app({
