@@ -14,7 +14,7 @@
 | 寻光（地球） | `web/assets/earth.html` | 3D 地球，离线可用；可拖动旋转、滚轮缩放、双击/按钮复位 |
 | 辨光（任务一） | `web/assets/task1.html` | 三页：①让字亮起来（演示）②是/不是光源分类 ③自然光源/人造光源分类；`window.__APP__` 暴露 snapshot/getAnswer/getLayout/applyLayout/reset |
 | 造光（任务三） | `web/assets/task3.html` | 活动指导页；“保存一次”走 `/api/save` |
-| 溯光（任务四） | `web/assets/task4.html` + `night.mp4` | 视频支持 HTTP Range |
+| 溯光（任务四） | `web/assets/task4.html` + `heiye.mp4` + `zhuiguang.png` | 视频支持 HTTP Range |
 | 投屏 App | `web/assets/cast-app.apk` | `/cast.apk` 下载，MIME `application/vnd.android.package-archive` |
 | 二维码 | `internal/qr` + `/qr.svg` | 服务端按“本机 IP:端口”生成 SVG，带内存缓存与 HTTP 缓存 |
 

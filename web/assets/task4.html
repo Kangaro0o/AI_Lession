@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>溯光</title>
 <style>
-/* 光源 · 互动课堂 · 溯光：视频 + 课后作业灯泡（深色，与课堂其它页面一致） */
+/* 光源 · 互动课堂 · 溯光：视频（左）+ 追光历程图（右上角灯泡）+ 课后作业灯泡（右下角） */
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
 html,body{margin:0;height:100%;}
 body{
@@ -18,17 +18,31 @@ body{
 /* 画面尺寸单位：字号、间距跟着课件区域的大小等比缩放 */
 .stage{width:100%;height:100%;container-type:size;}
 .sheet{
-  height:100%; display:flex; flex-direction:column; align-items:center;
-  padding:3.6cqh 3cqw 3.8cqh; gap:2.4cqh;
+  height:100%; display:flex; flex-direction:column; align-items:stretch;
+  /* 上下边距 14、左右边距 137（按 1827 宽的设计稿等比缩放） */
+  padding:0.766cqw 7.5cqw;
 }
 
-/* 视频：片源是竖屏（9:16），高度撑满剩余空间，靠左放置，右侧留空 */
+/* 视频：片源是竖屏（9:16），高度撑满、宽度随高度，靠左放置 */
 .vid-wrap{position:relative; flex:1 1 auto; min-height:0; width:100%; display:flex; align-items:center; justify-content:flex-start;}
 video{
-  display:block; height:100%; aspect-ratio:9/16; max-width:100%;
+  display:block; flex:0 0 auto; height:100%; aspect-ratio:9/16; max-width:100%;
   background:#000; border-radius:1.6cqh; object-fit:contain;
   box-shadow:0 10px 30px rgba(0,0,0,.45), 0 0 0 1px rgba(110,160,230,.22);
 }
+
+/* 右侧空白区（视频右缘 → 页面右缘减去边距）：追光历程图在其中水平、垂直居中。
+   图片高度 = 视频高度的 68%（视频高 = 100cqh - 上下边距 1.532cqw；图片宽高比 2860/1843，
+   换算成宽度即 105.52cqh - 1.617cqw），两侧至少各留 24px，放不下就按宽度缩小。未点灯泡时不占位。 */
+.pic-zone{flex:1 1 0; min-width:0; height:100%; display:none; align-items:center; justify-content:center;}
+.pic-zone.show{display:flex;}
+.pic-zone img{
+  display:block; width:min(calc(105.52cqh - 1.617cqw), calc(100% - 48px)); max-height:100%;
+  height:auto; aspect-ratio:2860/1843;
+  filter:drop-shadow(0 8px 18px rgba(0,0,0,.38));
+  cursor:pointer;
+}
+.pic-zone img:focus-visible{outline:2px solid rgba(138,180,255,.85); outline-offset:4px;}
 
 /* 右上角灯泡：40px 玻璃圆钮，常显 */
 .top-bulb{
@@ -46,42 +60,8 @@ video{
 .top-bulb.on{background:rgba(138,180,255,.22); border-color:rgba(138,180,255,.6);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.24), 0 0 22px rgba(138,180,255,.34);}
 
-/* 右侧空区文字：在视频右缘到容器右缘之间居中，宽 ≤40vw */
-.quote-wrap{
-  position:absolute; top:0; bottom:0; right:0; left:0;
-  display:none; align-items:center; justify-content:center;
-  padding:0 1.5cqw; pointer-events:none;
-}
-.quote-wrap.show{display:flex;}
-.quote{
-  max-width:min(40vw,100%); cursor:pointer; pointer-events:auto;
-  color:#EAF3FF; font-size:clamp(20px,3.2vw,56px); font-weight:800;
-  line-height:1.5; text-align:center; letter-spacing:0;
-  text-shadow:0 8px 30px rgba(0,0,0,.55);
-}
-
-/* 视频下方居中的小灯泡：玻璃圆钮，常显，触控目标 ≥44px */
-.lamp-row{flex:0 0 auto; display:flex; justify-content:center; align-items:center; width:100%;}
-.lamp{
-  width:clamp(46px,7cqh,60px); height:clamp(46px,7cqh,60px); padding:0;
-  display:inline-flex; align-items:center; justify-content:center;
-  border-radius:50%; cursor:pointer; line-height:1;
-  font-size:clamp(22px,3.4cqh,30px);
-  color:#FFE7A8;
-  background:linear-gradient(180deg,rgba(40,48,62,.82),rgba(14,20,32,.88));
-  border:1px solid rgba(138,180,255,.34);
-  -webkit-backdrop-filter:blur(18px) saturate(150%); backdrop-filter:blur(18px) saturate(150%);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.10), 0 10px 28px rgba(0,0,0,.42),
-             0 0 22px rgba(138,180,255,.16);
-  transition:transform .15s ease, box-shadow .18s ease, background .18s ease;
-}
-.lamp:hover{transform:scale(1.06); box-shadow:inset 0 1px 0 rgba(255,255,255,.14), 0 12px 30px rgba(0,0,0,.46), 0 0 26px rgba(138,180,255,.24);}
-.lamp:focus-visible{outline:2px solid rgba(138,180,255,.85); outline-offset:3px;}
-.lamp.on{
-  background:linear-gradient(180deg,rgba(255,236,180,.30),rgba(80,64,30,.42));
-  border-color:rgba(255,214,120,.62);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.24), 0 0 30px rgba(255,205,100,.45);
-}
+/* 课后作业灯泡：与右上角灯泡同款的 40px 玻璃圆钮，放在右下角 */
+.top-bulb.br{top:auto; bottom:14px;}
 
 /* 课后作业卡片：居中玻璃面板，点一下收起（视觉对齐教师端概念卡） */
 .idea-card{
@@ -107,26 +87,27 @@ video{
   to{opacity:1; transform:translate(-50%,-50%) scale(1);}
 }
 
-/* 竖屏（平板 / 手机）：视频占约六成高度，灯泡在下方 */
+/* 竖屏（手机）：视频占约六成高度 */
 @container (aspect-ratio < 1.15){
-  .sheet{padding:3cqh 4.5cqw; gap:2.6cqh;}
+  .sheet{padding:3cqh 4.5cqw;}
   .vid-wrap{flex:0 0 auto;}
   video{height:60cqh; max-height:60cqh; width:auto; max-width:100%; border-radius:2cqh;}
+  /* 竖屏右侧没有空白：图片居中盖在视频上，点图片收起 */
+  .pic-zone{position:absolute; inset:0; z-index:5; background:rgba(5,10,18,.82);
+    -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px);}
 }
 </style>
 </head>
 <body>
-<button type="button" class="top-bulb" id="topBulb" aria-label="灯泡" aria-expanded="false" aria-controls="quoteWrap">💡</button>
+<button type="button" class="top-bulb" id="topBulb" aria-label="追光历程" aria-expanded="false" aria-controls="picZone">💡</button>
+<button type="button" class="top-bulb br" id="lampBtn" aria-label="课后作业" aria-expanded="false" aria-controls="ideaCard">💡</button>
 <div class="stage">
   <main class="sheet">
     <div class="vid-wrap">
-      <video id="vid" src="night.mp4" controls preload="auto" playsinline></video>
-      <div class="quote-wrap" id="quoteWrap" aria-hidden="true">
-        <span class="quote" id="quoteText" role="button" tabindex="0">发明不是灵光一现，而是材料筛选与反复迭代</span>
+      <video id="vid" src="heiye.mp4" controls preload="auto" playsinline></video>
+      <div class="pic-zone" id="picZone" aria-hidden="true">
+        <img id="picImg" src="zhuiguang.png" alt="追光历程" role="button" tabindex="0">
       </div>
-    </div>
-    <div class="lamp-row">
-      <button type="button" class="lamp" id="lampBtn" aria-label="灯泡" aria-expanded="false" aria-controls="ideaCard">💡</button>
     </div>
   </main>
 </div>
@@ -163,38 +144,27 @@ video{
     });
   })();
 
-  /* 右上角灯泡：右侧空区逐字展示。文字定位在视频右缘与容器右缘之间，不遮挡视频和下方灯泡。 */
+  /* 右上角灯泡：显示右侧的追光历程图（位置由 CSS 定）。再点灯泡、点图片或按 Esc 收起。 */
   (function () {
     var bulb = document.getElementById('topBulb');
-    var wrap = document.getElementById('quoteWrap');
-    var quote = document.getElementById('quoteText');
-    var vid = document.getElementById('vid');
+    var zone = document.getElementById('picZone');
+    var pic = document.getElementById('picImg');
 
-    function positionQuote() {
-      var wr = wrap.parentNode.getBoundingClientRect();
-      var vr = vid.getBoundingClientRect();
-      var gap = Math.max(12, wr.width * 0.012);
-      wrap.style.left = Math.max(0, vr.right - wr.left + gap) + 'px';
-    }
-    function isOpen() { return wrap.classList.contains('show'); }
-    function setQuote(open) {
-      if (open) positionQuote();
-      wrap.classList.toggle('show', open);
+    function isOpen() { return zone.classList.contains('show'); }
+    function setPic(open) {
+      zone.classList.toggle('show', open);
       bulb.classList.toggle('on', open);
-      wrap.setAttribute('aria-hidden', open ? 'false' : 'true');
+      zone.setAttribute('aria-hidden', open ? 'false' : 'true');
       bulb.setAttribute('aria-expanded', open ? 'true' : 'false');
     }
-    bulb.addEventListener('click', function () { setQuote(!isOpen()); });
-    quote.addEventListener('click', function () { setQuote(false); });
-    quote.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setQuote(false); }
+    bulb.addEventListener('click', function () { setPic(!isOpen()); });
+    pic.addEventListener('click', function () { setPic(false); });
+    pic.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setPic(false); }
     });
     document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && isOpen()) setQuote(false);
+      if (e.key === 'Escape' && isOpen()) setPic(false);
     });
-    window.addEventListener('resize', function () { if (isOpen()) positionQuote(); });
-    vid.addEventListener('loadedmetadata', function () { if (isOpen()) positionQuote(); });
-  })();
-</script>
+  })();</script>
 </body>
 </html>

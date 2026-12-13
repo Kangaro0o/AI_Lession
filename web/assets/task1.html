@@ -131,11 +131,16 @@ body{
     background:rgba(20,34,56,.9);color:#CFE2F5;border:1px solid #2E4467;}
   .navbtn.arrow.next{margin-left:auto;}
 
-  /* ============ 第 2 页：分类（左半池图 + 右半两个上下堆叠的框） ============ */
+  /* ============ 第 2 页：分类（左侧图片区 + 右侧两个上下堆叠的框） ============ */
   /* 池图与框内图都填满格子（cover），同页格子等大 */
   .main{flex:1;min-height:0;display:grid;gap:clamp(8px,1.4vmin,16px);
-    grid-template-columns:1fr 1fr;grid-template-rows:minmax(0,1fr);}
+    grid-template-columns:auto minmax(0,1fr);grid-template-rows:minmax(0,1fr);}
+  /* 左列宽度跟着左侧框走（框宽由脚本按图片大小算出，见 fitPools），其余宽度给右侧两个分类框 */
   .poolcard{display:flex;flex-direction:column;min-height:0;}
+  /* 宽屏（一体机 / 横屏平板）：左侧框贴着图片，图片离框边左、右、下各 10px */
+  @media (min-width:901px){
+    .poolcard{padding:10px;}
+  }
   .poolcard h2{margin-bottom:8px;}
   /* 左侧图片池：两列，每张图固定 4:3，两列之间留出较大空隙，图片在自己的格子里水平、垂直居中 */
   .pool{flex:1;min-height:0;display:grid;grid-template-columns:repeat(2,auto);grid-template-rows:repeat(4,minmax(0,1fr));row-gap:clamp(6px,1vmin,12px);column-gap:clamp(32px,5.5vmin,72px);justify-content:center;}
@@ -195,6 +200,10 @@ body{
     .baskets{grid-template-columns:1fr 1fr;grid-template-rows:minmax(0,1fr);}
     .drop .thing{width:calc(50% - 4px);height:calc(25% - 6px);}
     .basket.named h2{font-size:17px;}
+  }
+  /* 宽屏：分类框内的图固定 4:3，大小由脚本算（见 fitPools），8 张都放进一个框也放得下 */
+  @media (min-width:901px){
+    .drop .thing{width:var(--dw, calc(25% - 7px));height:var(--dh, calc(50% - 4px));aspect-ratio:4/3;}
   }
   @media (max-width:700px){
     .think{grid-template-columns:1fr;grid-template-rows:1fr 1fr;}
@@ -569,6 +578,7 @@ body{
       PAGE_ELS[k].classList.toggle('on', +k === n);
     });
     if (n !== 3) setThinkCard(false);
+    fitPools();   // 刚显示出来的页面现在才有尺寸
     try { window.scrollTo(0, 0); } catch (e) {}
     // 通知外面（教师大屏 / 学生平板）现在停在第几页：大屏据此换顶部引导句，平板据此显示提示语
     try {
@@ -594,6 +604,39 @@ body{
     if (p !== 1 && p !== 2 && p !== 3 && p !== 4) return;
     goPage(p);
   });
+
+  /* 宽屏（一体机 / 横屏平板，页面宽度超过 900px）的排版，两端用同一套规则：
+     - 左侧框贴着图片：框宽 = 两张图宽 + 列间空隙 + 框的内边距和边框
+     - 分类框内的图保持 4:3：宽 = 一行 4 张的宽与两行的高度换算成的宽，两者取小 */
+  function fitPools() {
+    var wide = window.matchMedia('(min-width:901px)').matches;
+    document.querySelectorAll('.poolcard').forEach(function (pc) {
+      var pool = pc.querySelector('.pool');
+      if (!wide) { pc.style.width = ''; return; }                 // 窄屏上下排版，保持原样
+      if (!pc.offsetWidth || !pool.offsetHeight) return;         // 这一页没显示时不量
+      var cs = getComputedStyle(pool);
+      var pad = pc.offsetWidth - pool.offsetWidth;               // 框的左右内边距 + 边框
+      var ph = (pool.offsetHeight - 3 * (parseFloat(cs.rowGap) || 0)) / 4;   // 每张图的高
+      pc.style.width = Math.ceil(2 * ph * 4 / 3 + (parseFloat(cs.columnGap) || 0) + pad) + 'px';
+    });
+    document.querySelectorAll('.drop').forEach(function (dz) {
+      if (!wide) { dz.style.removeProperty('--dw'); dz.style.removeProperty('--dh'); return; }
+      if (!dz.offsetWidth) return;
+      var ds = getComputedStyle(dz), g = parseFloat(ds.columnGap) || 0;
+      var cw = dz.clientWidth - parseFloat(ds.paddingLeft) - parseFloat(ds.paddingRight);
+      var ch = dz.clientHeight - parseFloat(ds.paddingTop) - parseFloat(ds.paddingBottom);
+      var w = Math.min((cw - 3 * g) / 4, (ch - g) / 2 * 4 / 3);
+      dz.style.setProperty('--dw', (Math.floor(w) - 1) + 'px');  // 留 1px 余量，避免刚好贴边时换行
+      dz.style.setProperty('--dh', 'auto');
+    });
+  }
+  // 翻页、窗口缩放、单组回放（分类框变大变小）之后都要重新量一遍
+  fitPools();
+  if (window.ResizeObserver) {
+    var fitRO = new ResizeObserver(fitPools);
+    document.querySelectorAll('.main, .drop').forEach(function (el) { fitRO.observe(el); });
+  }
+  window.addEventListener('resize', fitPools);
 
   // 教师端从探究页开始；学生端（mini）直接进入分类页
   goPage(IS_MINI ? 2 : 1);
