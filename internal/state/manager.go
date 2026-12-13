@@ -175,6 +175,9 @@ func (m *Manager) SetTaskPage(page int) (int, error) {
 }
 
 // Pick returns ver and a stable error code ("taken" / "bad group").
+// A tablet may only hold one group: picking a different group moves its
+// claim and releases the group it held before.  A group already claimed by
+// another tablet is refused.
 func (m *Manager) Pick(group, dev string) (int, string) {
 	g, err := NormalizeGroup(group)
 	if err != nil {
@@ -186,6 +189,13 @@ func (m *Manager) Pick(group, dev string) (int, string) {
 	cur := m.st.Picked[group]
 	if cur != nil && cur.Dev != "" && dev != "" && cur.Dev != dev {
 		return m.st.Version, "taken"
+	}
+	if dev != "" {
+		for held, p := range m.st.Picked {
+			if held != group && p != nil && p.Dev == dev {
+				delete(m.st.Picked, held)
+			}
+		}
 	}
 	m.st.Picked[group] = &Pick{Dev: dev, At: float64(time.Now().UnixNano()) / 1e9}
 	m.commitLocked()

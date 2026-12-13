@@ -89,6 +89,20 @@ func TestPickConflict(t *testing.T) {
 	if _, code := m.Pick("99", "devA"); code != "bad group" {
 		t.Fatalf("expected bad group, got %q", code)
 	}
+	// 同一台平板换组：旧组被释放，只保留新组
+	if _, code := m.Pick("2", "devA"); code != "" {
+		t.Fatalf("move devA to group 2: %s", code)
+	}
+	if _, ok := m.st.Picked["1"]; ok {
+		t.Fatalf("devA still holds group 1 after moving: %#v", m.st.Picked)
+	}
+	if p := m.st.Picked["2"]; p == nil || p.Dev != "devA" {
+		t.Fatalf("devA did not take group 2: %#v", m.st.Picked)
+	}
+	// 旧组释放后，别的平板可以选
+	if _, code := m.Pick("1", "devB"); code != "" {
+		t.Fatalf("pick released group: %s", code)
+	}
 	m.Kick("1")
 	if _, code := m.Pick("1", "devB"); code != "" {
 		t.Fatalf("after kick: %s", code)

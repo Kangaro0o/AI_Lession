@@ -100,8 +100,10 @@
   }
   sel.addEventListener('change', function () { syncGroup(); });
 
-  /* 告诉服务端"这组就位了"；两台平板抢同一个组号时，后到的会被拒绝 */
+  /* 告诉服务端"这组就位了"；两台平板抢同一个组号时，后到的会被拒绝。
+     同一台平板换组时服务端会自动释放旧组，永远只占一个组号。 */
   function syncGroup() {
+    var prev = group;                               // 换组失败时回到原来的组
     group = sel.value;
     groupConfirmed = false;
     if (!group) {
@@ -133,14 +135,21 @@
     }).then(function (r) { return r.json(); }).then(function (res) {
       if (res && res.ok) { ok(); return; }
       if (res && res.error === 'taken') {
-        // 这一组已经被别的平板选走了 → 让学生换一组
+        // 这一组已经被别的平板选走了 → 换一组；之前选过组则退回去
         toast('这一组已经有别的平板选了', 'bad');
         setGridDisabled(false);
-        try { localStorage.removeItem('ic_group'); } catch (e) {}
-        group = '';
-        sel.value = '';
         LAST_SIG = '';
-        setStatus('请先选好你的组号');
+        if (prev) {
+          group = prev;
+          sel.value = prev;
+          try { localStorage.setItem('ic_group', prev); } catch (e) {}
+          setStatus('已选择第 ' + prev + ' 组，做完点「提交任务」。', true);
+        } else {
+          try { localStorage.removeItem('ic_group'); } catch (e) {}
+          group = '';
+          sel.value = '';
+          setStatus('请先选好你的组号');
+        }
         render();
         return;
       }
@@ -225,7 +234,7 @@
       if (sub) sub.textContent = (started && view) ? '老师已发布任务，先点一下你们组是几号' : '点一下你们组是几号';
       if (grid) grid.style.display = '';
       setGridDisabled(false);
-      if (tip) tip.textContent = '一个组号只能一台平板';
+      if (tip) tip.textContent = '一个组号只能一台平板，一台平板也只选一个组号';
 
     } else {                                         // ② 选好了，但老师还没发任务
       if (ico) ico.textContent = '⏳';
