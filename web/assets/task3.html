@@ -51,13 +51,8 @@
     content:""; width:9px; height:9px; border-radius:50%;
     background:var(--green); box-shadow:0 0 0 4px rgba(127,179,106,.18);
   }
-  .hint{
-    flex:1 1 auto; min-width:0; text-align:center;
-    font-size:14px; color:var(--muted); font-weight:500;
-    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
-  }
   #resetBtn{
-    flex:0 0 auto; height:36px; padding:0 18px; border-radius:999px;
+    flex:0 0 auto; margin-left:auto; height:36px; padding:0 18px; border-radius:999px;
     border:1px solid #CFDBC8; background:#FFFFFF; color:#425039;
     font:700 14px/1 "PingFang SC","Microsoft YaHei",sans-serif;
     cursor:pointer; box-shadow:0 4px 12px rgba(80,100,60,.08);
@@ -97,10 +92,10 @@
             mask-image:radial-gradient(80% 80% at 50% 50%, #000 35%, transparent 100%);
   }
 
-  /* 图层顺序：背景 → 埋在沙下的红色导线 → 沙盘 → 钢丝 → 鳄鱼夹头 → 电池盒 */
+  /* 图层顺序：背景 → 沙盘 → 搭在沙盘上的红色导线 → 钢丝/红热 → 鳄鱼夹头 → 电池盒 */
   .wires{
     position:absolute; top:0; right:0; bottom:0; left:0; width:100%; height:100%;
-    z-index:2; pointer-events:none; overflow:visible;
+    z-index:4; pointer-events:none; overflow:visible;
   }
   .piece{
     position:absolute; display:block; max-width:none;
@@ -309,7 +304,6 @@
   @media (max-width:900px){
     .shell{width:94vw; width:min(94vw, calc((100vh - 96px) * 16 / 9));}
     .ttl{font-size:17px;}
-    .hint{font-size:13px;}
     #resetBtn{height:34px; padding:0 14px; font-size:13px;}
     .prepcard{width:94vw; max-height:88vh;}
     .prep-head{padding:26px 26px 14px;}
@@ -321,7 +315,6 @@
   @media (max-width:700px){
     .page{padding:8px;}
     .shell{width:96vw;}
-    .hint{display:none;}
     #prepBtn{right:10px; top:92px; width:46px; height:46px; font-size:22px;}
     .clip-piece{width:13%;}
     .rot-handle{width:22px; height:22px; font-size:13px;}
@@ -336,14 +329,13 @@
   <div class="shell">
     <div class="bar">
       <div class="ttl">任务三 · 给钢丝通电</div>
-      <div class="hint">拖动红色导线中段埋进沙盘，让鳄鱼夹夹住钢丝</div>
       <button type="button" id="resetBtn">恢复初始位置</button>
     </div>
 
     <div class="frame">
       <div class="stage" id="stage">
 
-        <!-- 红色绝缘导线：位于沙盘下层，被沙盘图片遮住的部分就表现为“埋进沙里” -->
+        <!-- 红色绝缘导线：画在沙盘上层，从沙盘上沿进入，不会穿过沙盘 -->
         <svg class="wires" id="wires" preserveAspectRatio="none" aria-hidden="true"></svg>
 
         <!-- 沙盘（可拖动） -->
@@ -358,19 +350,19 @@
 
         <!-- 两根鳄鱼夹连接线的四个夹头：拖夹身移动，拖旁边的小圆钮调整方向 -->
         <div class="piece clip-piece" id="clip-a1" data-jaw="left"
-             style="left:63.69%;top:48.84%;">
+             style="left:70%;top:55%;">
           <img class="clip-img" src="alligator_clip_left_endpoint.png" draggable="false" alt="钢丝右端的鳄鱼夹">
         </div>
         <div class="piece clip-piece" id="clip-a2" data-jaw="right"
-             style="left:20.82%;top:30.84%;">
+             style="left:27%;top:31%;">
           <img class="clip-img" src="alligator_clip_right_endpoint.png" draggable="false" alt="电池盒左端的鳄鱼夹">
         </div>
         <div class="piece clip-piece" id="clip-b1" data-jaw="left"
-             style="left:68.69%;top:30.84%;">
+             style="left:73%;top:31%;">
           <img class="clip-img" src="alligator_clip_left_endpoint.png" draggable="false" alt="电池盒右端的鳄鱼夹">
         </div>
         <div class="piece clip-piece" id="clip-b2" data-jaw="right"
-             style="left:22.82%;top:48.84%;">
+             style="left:30%;top:55%;">
           <img class="clip-img" src="alligator_clip_right_endpoint.png" draggable="false" alt="钢丝左端的鳄鱼夹">
         </div>
 
@@ -398,12 +390,12 @@
   </div>
 </main>
 
-<!-- 活动准备及注意事项：教师端与学生端都可打开 -->
-<button type="button" id="prepBtn" aria-label="活动准备及注意事项" aria-expanded="false" hidden>💡</button>
+<!-- 活动准备：教师端打开；学生端共用同一份文案，暂停遮罩下不展示 -->
+<button type="button" id="prepBtn" aria-label="活动准备" aria-expanded="false" hidden>💡</button>
 <div class="prep-mask" id="prepMask" hidden>
   <section class="prepcard" id="prepCard" role="dialog" aria-modal="true" aria-labelledby="prepTitle">
     <div class="prep-head">
-      <h2 class="prepH" id="prepTitle">活动准备及注意事项</h2>
+      <h2 class="prepH" id="prepTitle">活动准备：</h2>
       <button type="button" class="prep-close" id="prepClose" aria-label="关闭说明">✕<span>关闭</span></button>
     </div>
     <div class="prep-body" id="prepBody"></div>
@@ -415,19 +407,17 @@
   'use strict';
 
   /* ============================================================
-     活动准备说明：教师大屏和学生平板都要能看。
+     活动准备说明：教师大屏和学生平板共用这一份文案。
      只改这一个变量即可更新弹窗内容。
-     第 4 步的观察时长与页面实际发热节奏（HEAT_DELAY = 3 秒）保持一致。
      ============================================================ */
   var teacherNotes = {
-    title: '活动准备及注意事项',
+    title: '活动准备：',
     steps: [
-      '准备一根细钢丝，把两根带导线的鳄鱼夹一端分别夹在细钢丝的两头。',
-      '把鳄鱼夹立在沙盘中。',
-      '组装好电池盒，两根带导线的鳄鱼夹另一端接电池组正极和负极。',
-      '小组观察现象。看到钢丝发红后立马把电池盒上的鳄鱼夹取下。完成记录单填写。'
+      '把两根带导线的鳄鱼夹一端夹在细钢丝两侧，把细钢丝放在沙盘上。',
+      '把两根带导线的鳄鱼夹另一端夹住电池盒的两端。',
+      '小组观察现象。30秒左右立马把电池盒上的鳄鱼夹取下。'
     ],
-    warning: '通电时千万不要触摸钢丝！'
+    warning: '⚠通电时千万不要触摸钢丝！'
   };
 
   var stage = document.getElementById('stage');
@@ -442,20 +432,20 @@
   var SVGNS = 'http://www.w3.org/2000/svg';
 
   /* 初始摆位：电池盒、沙盘、钢丝已经放好，夹头就在目标旁边；
-     操作者只需把四个夹头拖上去夹住，红线自然有一部分落在沙盘里 */
+     钢丝一侧的两个夹头竖起来，让鳄鱼夹从沙盘上方进入；红线自然向上接出 */
   var INIT = {
     battery: { x: 0.50, y: 0.23 },
     tray:    { x: 0.50, y: 0.70 },
     steel:   { x: 0.50, y: 0.66 },
     clips: [
-      { x: 0.64, y: 0.52 },  // A1：钢丝右端
-      { x: 0.31, y: 0.34 },  // A2：电池盒左端
-      { x: 0.69, y: 0.34 },  // B1：电池盒右端
-      { x: 0.33, y: 0.52 }   // B2：钢丝左端
+      { x: 0.70, y: 0.55, angle: -Math.PI / 2 },  // A1：钢丝右端，从沙盘上方进入
+      { x: 0.27, y: 0.31, angle: 0 },             // A2：电池盒左端
+      { x: 0.73, y: 0.31, angle: 0 },             // B1：电池盒右端
+      { x: 0.30, y: 0.55, angle: Math.PI / 2 }    // B2：钢丝左端，从沙盘上方进入
     ],
     mids: [
-      { x: 0.14, y: 0.46 },  // 左边红线先绕出去
-      { x: 0.86, y: 0.46 }   // 右边红线先绕出去
+      { x: 0.17, y: 0.44 },  // 左边红线先绕出去
+      { x: 0.83, y: 0.44 }   // 右边红线先绕出去
     ]
   };
 
@@ -487,7 +477,7 @@
       el: el, kind: 'head', side: side,
       handle: document.querySelector('.handle-layer [data-head="' + id + '"]'),
       init: init,
-      x: init.x, y: init.y, w: 0, h: 0, angle: 0,
+      x: init.x, y: init.y, w: 0, h: 0, angle: init.angle || 0,
       snapped: false, targetType: null, targetKey: null, t: null
     };
   }
@@ -495,7 +485,7 @@
   /* 按完成图的走线配对：
      左边一条：电池盒左端（夹头朝右、线向左出） ↔ 钢丝左端；
      右边一条：电池盒右端（夹头朝左、线向右出） ↔ 钢丝右端。
-     mid 是红线中段的可拖动点，初始放在两侧，形成绕下去的弧度。 */
+     mid 是红线中段的可拖动点，初始放在两侧，形成自然弯曲的弧度。 */
   var conns = [
     {
       a: head('clip-a2', 'right', INIT.clips[1]),   // 电池盒左端
@@ -514,11 +504,11 @@
   var complete = false;
   var heated = false;          // 钢丝是否已经红热
   var heatTimer = null;        // 完成连接后等待发热的计时器
-  // 只采样导线中段（去掉两端夹头连接处与端点附近），保证夹头一吸上不会被误判成“埋线”。
-  // 中段里约 8%（3 个采样点）被沙盘遮住，且用户确实拖过中段，才算“埋进沙里”。
+  // 只采样导线中段（去掉两端夹头连接处与端点附近），夹头一吸上不会被误判成“埋线”。
+  // 中段里约 8%（3 个采样点）落在沙盘范围内，且用户确实拖过中段，才算完成“埋线”。
   var BURIED_MIN = 0.08;
   var BURIED_T0 = 0.18, BURIED_T1 = 0.82;
-  var HEAT_DELAY = 3000;       // 埋好线后多久开始发红
+  var HEAT_DELAY = 3000;       // 完成连接后多久开始发热
 
   /* ---------- 基础工具 ---------- */
   function round4(v) { return Math.round(v * 10000) / 10000; }
@@ -727,7 +717,7 @@
     var r = sandRect();
     return px >= r.x0 && px <= r.x1 && py >= r.y0 && py <= r.y1;
   }
-  /* 沙盘图片实际遮住的区域（含浅绿盘沿）：导线落到这里就看不见了，算“埋进沙盘” */
+  /* 沙盘图片覆盖的区域（含浅绿盘沿）：导线中段落在这里算进入沙盘范围 */
   function trayCoverRect() {
     var w = tray.w, h = tray.h;
     var x0 = tray.x - w / 2, y0 = tray.y - h / 2;
@@ -750,13 +740,13 @@
     }
     return inside / total;
   }
-  /* 只有用户真的拖过红线中段，并且中段确实被沙盘遮住，才算“埋线”。
+  /* 只有用户真的拖过红线中段，并且中段确实落在沙盘范围内，才算“埋线”。
      仅把 4 个夹头吸到接线柱/钢丝上不满足这一条。 */
   function isBuried(conn) {
     return !!conn.midDragged && coverageRatio(conn) >= BURIED_MIN;
   }
 
-  /* ---------- 红色导线：绘制 + 拖动中段埋线 ---------- */
+  /* ---------- 红色导线：绘制 + 拖动中段调整走线 ---------- */
   var wireEls = [];
 
   function wireD(g) {
@@ -771,7 +761,7 @@
     conns.forEach(function (conn) {
       var g = document.createElementNS(SVGNS, 'g');
       var title = document.createElementNS(SVGNS, 'title');
-      title.textContent = '拖动红线中段，把线埋进沙盘';
+      title.textContent = '拖动红色导线中段调整走线';
       g.appendChild(title);
 
       function mk(tag, attrs) {
@@ -799,7 +789,7 @@
         'stroke-linecap': 'round', 'stroke-linejoin': 'round',
         'pointer-events': 'stroke', cursor: 'grab'
       });
-      // 中段小圆钮：抓这里最直观；它和线一起在沙盘下层，埋进沙盘后会自然消失
+      // 中段小圆钮：抓这里最直观；它和线一起画在沙盘上层，拖动它调整中段位置
       var beadHit = mk('circle', { r: '18', fill: 'transparent', 'pointer-events': 'all', cursor: 'grab' });
       var beadHalo = mk('circle', { r: '10', fill: 'rgba(255,255,255,.35)', 'pointer-events': 'none' });
       var beadRing = mk('circle', {
@@ -835,7 +825,7 @@
     });
   }
 
-  /* 拖红线中段：整体平移中段点，线被拉弯；拖进沙盘后会被沙盘图片盖住 */
+  /* 拖红线中段：整体平移中段点，线被拉弯；始终画在沙盘上层 */
   function bindWireDrag(conn, target) {
     var dragging = false, pid = null;
     var startX = 0, startY = 0, downX = 0, downY = 0, sw = 1, sh = 1;
@@ -1080,7 +1070,7 @@
       });
     });
     var steelOnSand = inSand(steel.x, steel.y);
-    // 两条红色导线都要由用户拖动中段并埋进沙盘
+    // 两条红色导线都要由用户拖动中段进入沙盘范围
     var buried = conns.every(isBuried);
     return {
       connOK: connOK,
@@ -1101,7 +1091,7 @@
     if (!c.bothTerminals) return '把两根夹线分别接到电池盒两端';
     if (!c.connOK) return '每根夹线要一头接电池盒、一头夹钢丝';
     if (!c.steelOnSand) return '把钢丝放到沙盘上';
-    if (!c.buried) return '把红色导线埋进沙盘';
+    if (!c.buried) return '把红色导线搭到沙盘上';
     return '';
   }
 
@@ -1130,7 +1120,7 @@
     statusEl.classList.toggle('ok', complete && !heated);
     statusEl.classList.toggle('hot', heated);
     if (heated) {
-      statusEl.textContent = '钢丝被烫红了！';
+      statusEl.textContent = '钢丝正在发热';
     } else if (complete) {
       statusEl.textContent = '连接完成，钢丝正在发热…';
     } else if (hasMoved) {
@@ -1194,7 +1184,7 @@
     conns.forEach(function (conn, i) {
       [conn.a, conn.b].forEach(function (h) {
         h.el.classList.remove('snapped', 'rotating');
-        h.x = h.init.x; h.y = h.init.y; h.angle = 0;
+        h.x = h.init.x; h.y = h.init.y; h.angle = h.init.angle || 0;
         h.snapped = false;
         h.targetType = null; h.targetKey = null; h.t = null;
       });
@@ -1273,7 +1263,7 @@
     heads.forEach(function (h) {
       h.el.classList.remove('snapped', 'rotating');
       h.snapped = false; h.targetType = null; h.targetKey = null; h.t = null;
-      h.angle = 0; h.x = h.init.x; h.y = h.init.y;
+      h.angle = h.init.angle || 0; h.x = h.init.x; h.y = h.init.y;
     });
 
     setPos(steel, p.wire);
@@ -1370,7 +1360,8 @@
       var sr = stage.getBoundingClientRect();
       var sx = W / (sr.width || 1), sy = H / (sr.height || 1);
 
-      // 红色导线先画，之后沙盘盖住中间段（自然下垂的软线）
+      // 沙盘画完后叠上红色导线（导线在沙盘上层，不会穿过沙盘），再画钢丝与夹头
+      drawImg(tray.el);
       ctx.save();
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
@@ -1403,8 +1394,7 @@
           r.width * sx, r.height * sy);
       }
 
-      // 与页面一致的图层顺序：沙盘 → 钢丝深色描边 + 钢丝 + 红热 → 夹头 → 电池盒
-      drawImg(tray.el);
+      // 与页面一致的图层顺序：沙盘 → 红色导线 → 钢丝深色描边 + 钢丝 + 红热 → 夹头 → 电池盒
       var steelEdge = steelSegment();
       ctx.save();
       ctx.strokeStyle = 'rgba(30,30,28,.55)';
@@ -1457,7 +1447,7 @@
       ctx.textBaseline = 'top';
       ctx.fillText('任务三 · 给钢丝通电', 54, 50);
 
-      var label = heated ? '钢丝被烫红了！'
+      var label = heated ? '钢丝正在发热'
         : (complete ? '连接完成，钢丝正在发热…'
         : (hasMoved ? '继续调整器材位置' : '拖动器材，完成连接'));
       ctx.font = '700 28px "PingFang SC","Microsoft YaHei",sans-serif';
@@ -1492,7 +1482,7 @@
 
     var warn = document.createElement('div');
     warn.className = 'prep-warn';
-    warn.textContent = '⚠ ' + teacherNotes.warning;
+    warn.textContent = teacherNotes.warning;
     body.appendChild(warn);
   }
 

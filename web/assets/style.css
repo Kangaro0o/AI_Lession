@@ -70,19 +70,19 @@ body.student{height:100%;display:flex;flex-direction:column;overflow:hidden;}
 .topbar{
   flex:0 0 auto;
   display:flex;align-items:center;gap:14px;flex-wrap:nowrap;
-  padding:12px 20px;margin:0;
+  padding:5px 20px;margin:0;
   /* 静态预混合底色替代玻璃模糊，保留边框/内高光/阴影 */
   background:linear-gradient(180deg,rgba(32,35,42,.92),rgba(16,18,23,.90));
   border:1px solid var(--line);
   border-top:none;border-radius:0 0 24px 24px;
   box-shadow:inset 0 -1px 0 rgba(255,255,255,.10),0 18px 40px rgba(0,0,0,.5);
   position:relative;z-index:20;
-  min-height:64px;
+  min-height:52px;
 }
 .topbar .tabs{display:flex;align-items:center;gap:4px;min-width:0;overflow:hidden;margin-left:4px;
-  padding:4px;border-radius:999px;background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.08);}
+  padding:2px 4px;border-radius:999px;background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.08);}
 .tab{
-  font-size:16px;font-weight:600;height:36px;padding:0 15px;border-radius:999px;
+  font-size:15px;font-weight:600;height:32px;padding:0 14px;border-radius:999px;
   background:transparent;color:var(--sub);white-space:nowrap;
   pointer-events:none;cursor:default;opacity:.62;
   transition:background .2s var(--ease),color .2s var(--ease),opacity .2s var(--ease);
@@ -128,11 +128,11 @@ body.student{height:100%;display:flex;flex-direction:column;overflow:hidden;}
 
 .task-actions{
   flex:0 0 auto;display:flex;align-items:center;justify-content:flex-start;gap:14px;flex-wrap:wrap;
-  padding:12px 6px 2px;
+  padding:4px 6px 0;
 }
 .btn{
-  min-height:48px;padding:0 28px;border-radius:999px;
-  font-size:18px;font-weight:700;letter-spacing:.01em;
+  min-height:44px;padding:0 26px;border-radius:999px;
+  font-size:17px;font-weight:700;letter-spacing:.01em;
   background:var(--white-pill);color:#0a0b0d;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.65),0 10px 24px rgba(0,0,0,.35);
   transition:transform .15s var(--ease),filter .15s var(--ease);
@@ -940,20 +940,20 @@ body.hide-ans .ans{display:none;}
 @media (max-width:900px){
   /* 窄屏：组号芯片保持可读宽度，超出横向滚动 */
   #homeGroups .gchip{flex:0 0 auto;min-width:56px;padding:0 12px;}
-  .topbar{gap:10px;padding:10px 14px;}
+  .topbar{gap:10px;padding:5px 14px;}
   .topbar .tab-lock{display:none;}
-  .tab{font-size:14px;height:32px;padding:0 11px;}
+  .tab{font-size:14px;height:30px;padding:0 11px;}
   .wrap{padding:10px 10px 12px;}
 }
 @media (max-width:640px){
-  .topbar{padding:9px 12px;gap:8px;min-height:58px;}
-  .topbar .tabs{gap:2px;padding:3px;}
-  .tab{font-size:13px;height:30px;padding:0 8px;}
+  .topbar{padding:4px 12px;gap:8px;min-height:52px;}
+  .topbar .tabs{gap:2px;padding:2px;}
+  .tab{font-size:13px;height:28px;padding:0 8px;}
   .group-pick{font-size:14px;gap:6px;}
   .group-pick select{font-size:15px;height:44px;padding:0 30px 0 12px;background-position:calc(100% - 16px) 19px,calc(100% - 10px) 19px;}
   .st-card{padding:9px;border-radius:20px;}
-  .task-actions{gap:10px;padding:10px 2px 0;}
-  .btn{min-height:46px;padding:0 22px;font-size:17px;}
+  .task-actions{gap:10px;padding:2px 2px 0;}
+  .btn{min-height:44px;padding:0 22px;font-size:17px;}
   .st-hint{display:none;}
   .st-pause-box{font-size:21px;padding:16px 22px;}
   .st-pause-box small{font-size:15px;}
@@ -973,7 +973,7 @@ body.hide-ans .ans{display:none;}
   .group-pick{font-size:13px;}
   .group-pick select{font-size:14px;height:44px;padding:0 26px 0 10px;background-position:calc(100% - 14px) 19px,calc(100% - 8px) 19px;}
   .wrap{padding:8px 8px 10px;}
-  .task-actions{padding-top:8px;}
+  .task-actions{padding-top:2px;}
   .btn{min-height:44px;font-size:16px;padding:0 18px;}
 }
 /* 矮屏（如 800×600）：收紧首页主区，避免组号条压住“开始上课” */

@@ -43,6 +43,7 @@
   var appOk = { task1: false, task3: false, task4: false };    // 课件 iframe 的 __APP__ 是否已就绪
   var taskPage = 0;                            // 服务端下发的辨光页码（0 = 未进入/未知）
   var lastSentPage = 0;                        // 上一次下发给辨光 iframe 的页码
+  var t1Prog = null;                           // 辨光当前分类页进度 {page, done, total}（F-3）
   var finishedShown = false;
   var LAST_SIG = '__init__';                   // 界面状态签名，变了才重绘
 
@@ -527,6 +528,62 @@
      iframe 还是 about:blank 时跳过，等它 load 后补发。 */
   function taskPageVisible(p) { return p === 2 || p === 4; }
 
+  /* 辨光分类进度：按当前协议页（2=是不是光源、4=自然/人造）读 iframe 内
+     S2.map / S3.map 的已分类数量（视图数据来自 __APP__.getLayout()，条目数来自
+     getCatalog()）。不依赖服务端改动。 */
+  function t1SameProgress(a, b) {
+    if (!a || !b) return a === b;
+    return a.page === b.page && a.done === b.done && a.total === b.total;
+  }
+
+  function task1ProgressFromApp() {
+    if (view !== 'task1') return null;
+    var app = APP_OF('task1');
+    if (!app || app.ready === false) return null;
+    var page = 0;
+    if (typeof app.getPage === 'function') {
+      try { page = Number(app.getPage()) || 0; } catch (e) {}
+    }
+    if (page !== 2 && page !== 4) {                // 兼容未提供 getPage 的课件：按可见页判断
+      try {
+        var f = frameOf('task1');
+        var doc = f && f.contentDocument;
+        if (doc) {
+          if (doc.querySelector('#page3.on')) page = 4;
+          else if (doc.querySelector('#page2.on')) page = 2;
+        }
+      } catch (e) {}
+    }
+    if (page !== 2 && page !== 4) return null;
+    var total = 0;
+    try {
+      var cat = typeof app.getCatalog === 'function' ? app.getCatalog() : null;
+      var list = cat && (page === 4 ? cat.p4 : cat.p2);
+      if (list && list.length) total = list.length;
+    } catch (e) {}
+    if (!total) total = 8;
+    var map = null;
+    try {
+      var lay = typeof app.getLayout === 'function' ? app.getLayout() : null;
+      if (lay) map = page === 4 ? lay.map3 : lay.map;
+    } catch (e) {}
+    var done = 0;
+    if (map && typeof map === 'object') {
+      for (var k in map) {
+        if (Object.prototype.hasOwnProperty.call(map, k) && map[k] != null && map[k] !== '') done++;
+      }
+    }
+    if (done > total) done = total;
+    return { page: page, done: done, total: total };
+  }
+
+  function syncTask1Progress() {
+    var next = task1ProgressFromApp();
+    var changed = !t1SameProgress(t1Prog, next);
+    t1Prog = next;
+    return changed;
+  }
+
   function pushTaskPage(force) {
     if (view !== 'task1' || !taskPageVisible(taskPage)) return;
     var f = frameOf('task1');
@@ -578,6 +635,7 @@
         btn.classList.remove('sent', 't1-ready');
         btn.classList.add('t1-sent');
         btn.textContent = '提交任务';
+        btn.title = '';
       } else {
         btn.classList.remove('t1-ready', 't1-sent');
         btn.classList.add('sent');
@@ -612,6 +670,7 @@
       btn.classList.remove('sent', 't1-sent');
       if (t === 'task1') btn.classList.add('t1-ready');
       btn.textContent = '提交任务';
+      btn.title = '';
     }
     if (t === 'task1') notifyTask1Submitted();
     var hint = document.getElementById('hint' + num(t));
@@ -644,6 +703,7 @@
       var ok = !!(app && app.ready !== false);
       if (ok !== !!appOk[t]) { appOk[t] = ok; changed = true; }
     });
+    if (syncTask1Progress()) changed = true;   // 分类数变化（含还原/翻页）也会同步按钮态
     if (changed) updateButtons();
     setTimeout(watchApp, 400);
   }
@@ -688,6 +748,7 @@
         btn.classList.remove('sent', 't1-ready');
         btn.classList.add('t1-sent');
         btn.textContent = '提交任务';
+        btn.title = '';
       } else {
         btn.classList.remove('t1-ready', 't1-sent');
         btn.classList.add('sent');
@@ -700,10 +761,22 @@
     if (t === 'task1') btn.classList.add('t1-ready');       // 辨光提交前为绿色
     if (busy[t]) {                                          // 正在提交：先别点第二下
       btn.textContent = '正在提交…';
+      btn.title = '';
       btn.disabled = true;
       return;
     }
+    if (t === 'task1' && appOk[t]) {                        // 辨光：未把 8 幅全部分入分类框 → 禁用并提示还差几幅
+      var total = t1Prog ? t1Prog.total : 8;
+      var missing = t1Prog ? (total - t1Prog.done) : total;
+      if (missing > 0) {
+        btn.textContent = '提交任务（还差 ' + missing + ' 幅）';
+        btn.title = '还差 ' + missing + ' 幅：还有图片没有放入分类框，全部放入后才能提交';
+        btn.disabled = true;
+        return;
+      }
+    }
     btn.textContent = appOk[t] ? '提交任务' : '课件加载中…';   // 课件还没就绪 → 先别交空卷
+    btn.title = '';
     // 没选到组（还在选组/选组失败）也不能提交：服务端没有登记的组不能交卷（M-29）
     btn.disabled = finishedShown || paused || !started || !appOk[t] || pickPending || !group;
   }
@@ -749,28 +822,6 @@
     });
   }
 
-  /* 辨光防空卷：课件若提供 isComplete 优先用；否则看 getAnswer() 的 picks/classes。
-     一张都没分类就给提示，不让学生交空卷把自己锁住（M-54）。 */
-  function task1HasContent() {
-    var app = APP_OF('task1');
-    if (!app) return false;
-    if (typeof app.isComplete === 'function') {
-      try { return !!app.isComplete(); } catch (e) {}
-    }
-    if (typeof app.getAnswer !== 'function') return false;
-    var a;
-    try { a = app.getAnswer(); } catch (e) { return false; }
-    if (!a || typeof a !== 'object') return false;
-    function any(o) {
-      if (!o || typeof o !== 'object') return false;
-      for (var k in o) {
-        if (Object.prototype.hasOwnProperty.call(o, k) && o[k] != null && o[k] !== '') return true;
-      }
-      return false;
-    }
-    return any(a.picks) || any(a.classes);
-  }
-
   function submitTask(t) {
     if (finishedShown) return;
     if (!group) { toast('请先选择组号', 'bad'); render(); return; }
@@ -778,9 +829,14 @@
     if (paused) { toast('老师已暂停，请听讲', 'bad'); return; }
     if (locked[t]) { toast('本题已经提交过了', 'bad'); return; }
     if (busy[t]) return;                                     // 正在提交，别重复点
-    if (t === 'task1' && !task1HasContent()) {
-      toast('先把图片分到两边，至少分类一张再提交', 'bad');
-      return;
+    if (t === 'task1') {                                     // 8 幅全部分类后才能提交（F-3）
+      syncTask1Progress();
+      if (!t1Prog || t1Prog.done < t1Prog.total) {
+        var miss = t1Prog ? (t1Prog.total - t1Prog.done) : 8;
+        toast('还有 ' + miss + ' 幅图片没有分类，全部放入分类框后再提交', 'bad');
+        updateButtons();
+        return;
+      }
     }
 
     busy[t] = true;
@@ -872,7 +928,7 @@
     });
   });
 
-  /* 辨光课件第 4 页（mini）里的页内「提交任务」按钮：
+  /* 辨光课件第 4 页（mini）里的页内「提交任务」按钮（旧兼容）：
      只接受 task1 自己的 iframe 发来的消息，其余来源或非辨光环节一律忽略；
      进 submitTask 后仍走 group/started/view/paused/locked/busy 的原有检查，重复消息不会重复提交。 */
   window.addEventListener('message', function (e) {
@@ -883,6 +939,17 @@
     if (e.origin && e.origin !== location.origin) return;
     if (view !== 'task1') return;
     submitTask('task1');
+  });
+
+  /* 辨光 iframe 每次分类/翻页后主动上报进度：放下或拖回一幅图后立刻刷新外层按钮态（F-3）。 */
+  window.addEventListener('message', function (e) {
+    var d = e.data;
+    if (!d || d.type !== 'task1-progress') return;
+    var f = frameOf('task1');
+    if (!f || e.source !== f.contentWindow) return;
+    if (e.origin && e.origin !== location.origin) return;
+    syncTask1Progress();
+    updateButtons();
   });
 
   /* ============================================================
@@ -965,14 +1032,32 @@
     updateButtons();
   }
 
+  /* 辨光提交记录里 map3（第 4 页自然/人造）还没有任何分类 → 只是第 2 页提交的。
+     教师把课件翻到第 4 页后，学生仍可继续分类并在第 4 页提交（同轮覆盖语义不变），
+     否则第 2 页交过的组会在第 4 页被锁定、pointer-events 失效而完全无法操作。 */
+  function submissionIsPage2Only(rec) {
+    var lay = rec && rec.layout;
+    var m = lay && typeof lay === 'object' ? lay.map3 : null;
+    if (!m || typeof m !== 'object') return true;
+    for (var k in m) {
+      if (Object.prototype.hasOwnProperty.call(m, k) && m[k] != null && m[k] !== '') return false;
+    }
+    return true;
+  }
+
   /* 本组哪些题已经交过（刷新页面、换平板回来时也能对上） */
   function syncSubmissions(st) {
     if (!group) return;
     var subs = (st && st.submissions) || {};
     TASKS.forEach(function (t) {
       var rec = subs[t + '#' + group];
+      var continueOnP4 = !!(t === 'task1' && taskPage === 4 && rec && submissionIsPage2Only(rec));
       if (rec) {
-        if (!locked[t]) lockTask(t);                         // 服务端有记录 → 锁定本题
+        if (continueOnP4) {
+          if (locked[t]) { t1Prog = null; unlockTask(t); }  // 第 2 页已提交，第 4 页放开来继续做
+        } else if (!locked[t]) {
+          lockTask(t);                                     // 服务端有记录 → 锁定本题
+        }
       } else if (locked[t]) {
         // 记录没了（老师点「继续任务」清空重来）→ 放开来重做。
         // 刚提交完的那几秒不动，避免轮询回来的旧数据把刚锁上的又解开。

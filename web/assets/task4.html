@@ -18,23 +18,25 @@ body{
 /* 画面尺寸单位：字号、间距跟着课件区域的大小等比缩放 */
 .stage{width:100%;height:100%;container-type:size;}
 .sheet{
-  height:100%; display:flex; flex-direction:column; align-items:stretch;
+  height:100%; display:flex; flex-direction:row; align-items:stretch;
   /* 上下边距 14、左右边距 137（按 1827 宽的设计稿等比缩放） */
   padding:0.766cqw 7.5cqw;
 }
 
 /* 视频：片源是竖屏（9:16），高度撑满、宽度随高度，靠左放置 */
-.vid-wrap{position:relative; flex:1 1 auto; min-height:0; width:100%; display:flex; align-items:center; justify-content:flex-start;}
+.vid-wrap{position:relative; flex:0 0 auto; height:100%; min-height:0; display:flex; align-items:stretch; justify-content:flex-start;}
 video{
   display:block; flex:0 0 auto; height:100%; aspect-ratio:9/16; max-width:100%;
   background:#000; border-radius:1.6cqh; object-fit:contain;
   box-shadow:0 10px 30px rgba(0,0,0,.45), 0 0 0 1px rgba(110,160,230,.22);
 }
 
-/* 右侧空白区（视频右缘 → 页面右缘减去边距）：追光历程图在其中水平、垂直居中。
-   图片高度 = 视频高度的 68%（视频高 = 100cqh - 上下边距 1.532cqw；图片宽高比 2860/1843，
-   换算成宽度即 105.52cqh - 1.617cqw），两侧至少各留 24px，放不下就按宽度缩小。未点灯泡时不占位。 */
-.pic-zone{flex:1 1 0; min-width:0; height:100%; display:none; align-items:center; justify-content:center;}
+/* 右侧列：追光历程图（上）与课后作业卡片（下）纵向排布，不压住左侧视频。
+   追光图高度 = 视频高度的 68%（视频高 = 100cqh - 上下边距 1.532cqw；图片宽高比 2860/1843，
+   换算成宽度即 105.52cqh - 1.617cqw），两侧至少各留 24px，放不下就按宽度缩小。
+   图片顶边与视频顶边齐平（align-items:flex-start）。未点灯泡时不占位。 */
+.side-col{flex:1 1 0; min-width:0; min-height:0; display:flex; flex-direction:column; align-items:center; gap:clamp(10px,1.8cqh,20px);}
+.pic-zone{width:100%; display:none; align-items:flex-start; justify-content:center;}
 .pic-zone.show{display:flex;}
 .pic-zone img{
   display:block; width:min(calc(105.52cqh - 1.617cqw), calc(100% - 48px)); max-height:100%;
@@ -62,18 +64,19 @@ video{
 /* 课后作业灯泡：与右上角灯泡同款的 40px 玻璃圆钮，放在右下角 */
 .top-bulb.br{top:auto; bottom:14px;}
 
-/* 课后作业卡片：居中玻璃面板，点一下收起（视觉对齐教师端概念卡） */
+/* 课后作业卡片：在右侧追光图正下方（不再 fixed 盖住视频），比图片略宽以适配屏幕；点一下收起 */
 .idea-card{
-  position:fixed; left:50%; top:50%; transform:translate(-50%,-50%) scale(1);
-  z-index:92; display:none; cursor:pointer;
-  width:min(94vw,1600px); max-height:88vh; overflow:auto;
-  padding:clamp(24px,4vmin,52px) clamp(10px,3.6vmin,56px);
-  border-radius:28px;
+  display:none; flex:0 1 auto; min-height:0; margin:0 auto; cursor:pointer;
+  width:min(calc(105.52cqh - 1.617cqw + 4cqw), calc(100% - 12px));
+  max-height:100%; overflow:auto;
+  padding:clamp(14px,2.2vmin,28px) clamp(18px,2.4vmin,40px);
+  border-radius:22px;
+  /* 静态预混合底色替代玻璃模糊（学生端/教师端共用，去大面积合成层） */
   background:linear-gradient(180deg,rgba(32,35,42,.96),rgba(10,12,16,.97));
   color:#E8F0FB; border:1px solid rgba(255,255,255,.16);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.22), 0 32px 90px rgba(0,0,0,.70),
-             0 0 90px rgba(138,180,255,.14);
-  font-size:clamp(28px,4.6vmin,56px); font-weight:700; line-height:1.55;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22), 0 20px 60px rgba(0,0,0,.60),
+             0 0 60px rgba(138,180,255,.12);
+  font-size:clamp(24px,3.4vmin,46px); font-weight:700; line-height:1.4;
   text-align:center; letter-spacing:0;
 }
 .idea-card.show{display:block; animation:ideaIn .18s ease;}
@@ -81,17 +84,20 @@ video{
 .card-br{display:none;}
 @media (max-width:1023px){.card-br{display:block; height:0; line-height:0; font-size:0;}}
 @keyframes ideaIn{
-  from{opacity:0; transform:translate(-50%,-50%) scale(.96);}
-  to{opacity:1; transform:translate(-50%,-50%) scale(1);}
+  from{opacity:0; transform:translateY(6px) scale(.98);}
+  to{opacity:1; transform:none;}
 }
 
-/* 竖屏（手机）：视频占约六成高度 */
+/* 竖屏（手机/平板竖屏）：视频占约六成高度；图片与作业卡排在视频下方，同样不遮挡视频 */
 @container (aspect-ratio < 1.15){
-  .sheet{padding:3cqh 4.5cqw;}
-  .vid-wrap{flex:0 0 auto;}
+  .sheet{padding:3cqh 4.5cqw; flex-direction:column; gap:1.5cqh;}
+  .vid-wrap{flex:0 0 auto; height:60cqh; width:100%; align-items:center; justify-content:flex-start;}
   video{height:60cqh; max-height:60cqh; width:auto; max-width:100%; border-radius:2cqh;}
-  /* 竖屏右侧没有空白：图片居中盖在视频上，点图片收起 */
-  .pic-zone{position:absolute; top:0; right:0; bottom:0; left:0; z-index:5; background:rgba(5,10,18,.90);}
+  .side-col{flex:1 1 0; width:100%; min-height:0; gap:1.2cqh;}
+  .pic-zone{flex:1 1 0; min-height:0; align-items:center;}
+  .pic-zone img{width:auto; max-width:100%; max-height:100%; height:auto; object-fit:contain;}
+  .idea-card{width:100%; padding:1.8cqh 4cqw; border-radius:clamp(14px,2.4cqh,24px);
+    font-size:clamp(18px,3.4vmin,32px);}
 }
 </style>
 </head>
@@ -102,14 +108,15 @@ video{
   <main class="sheet">
     <div class="vid-wrap">
       <video id="vid" src="heiye.mp4" controls preload="auto" playsinline></video>
+    </div>
+    <div class="side-col">
       <div class="pic-zone" id="picZone" aria-hidden="true">
         <img id="picImg" src="zhuiguang.png" alt="追光历程" role="button" tabindex="0">
       </div>
+      <div class="idea-card" id="ideaCard" role="dialog" aria-modal="true" aria-hidden="true" aria-label="课后作业">请大家为学校设计一套<span class="card-br"></span>"更省电的教室照明方案"。</div>
     </div>
   </main>
 </div>
-
-<div class="idea-card" id="ideaCard" role="dialog" aria-modal="true" aria-hidden="true" aria-label="课后作业">请大家为学校设计一套<span class="card-br"></span>"更省电的教室照明方案"。</div>
 
 <script>
   /* 学生端 / 教师端会来问课件是否就绪。溯光是看视频 + 课后作业页，没有要在平板上提交的答案。 */

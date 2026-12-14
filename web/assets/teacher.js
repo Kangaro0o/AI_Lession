@@ -477,10 +477,10 @@
   /* 逐图对比矩阵：行 = 8 幅图，列 = 已选各组；同图跨组归类不一致的行红描边 + 分歧徽标 */
   function buildCompareMatrix(task, cat, groups) {
     var BLOCKS = [
-      { key: 'map', title: '是 / 不是光源', items: cat.p2 || [], label: function (v) {
-          return v === 'yes' ? '光源' : v === 'no' ? '不是光源' : '未分类';
+      { key: 'map', title: '自己发光 / 借光（各组怎么分的）', items: cat.p2 || [], label: function (v) {
+          return v === 'yes' ? '自己发光' : v === 'no' ? '借光' : '未分类';
         } },
-      { key: 'map3', title: '自然光源 / 人造光源', items: cat.p4 || [], label: function (v) {
+      { key: 'map3', title: '自然光源 / 人造光源（各组怎么分的）', items: cat.p4 || [], label: function (v) {
           return v === 'nat' ? '自然光源' : v === 'man' ? '人造光源' : '未分类';
         } }
     ];
@@ -490,12 +490,21 @@
     var cols = '190px repeat(' + groups.length + ',minmax(84px,1fr)) 76px';
 
     BLOCKS.forEach(function (blk) {
+      var dims = recs.map(function (rec) {
+        var layout = rec && rec.layout;
+        var dim = layout && layout[blk.key];
+        return (dim && typeof dim === 'object') ? dim : null;
+      });
       var block = document.createElement('div');
       block.className = 'cmp-block';
       var t = document.createElement('div');
       t.className = 'cmp-block-title';
       t.textContent = blk.title;
       block.appendChild(t);
+      var summary = document.createElement('div');
+      summary.className = 'cmp-summary';
+      summary.style.cssText = 'font-size:14px;line-height:1.6;color:var(--sub);margin:-4px 0 10px;';
+      block.appendChild(summary);
       var table = document.createElement('div');
       table.className = 'cmp-table';
 
@@ -506,6 +515,17 @@
       groups.forEach(function (g) { head.appendChild(cellDiv('', '第 ' + g + ' 组')); });
       head.appendChild(cellDiv('cmp-flag', ''));
       table.appendChild(head);
+
+      var sameN = 0, diffN = 0, partialN = 0;
+      var unsubmittedN = 0, unclassified = {};
+
+      dims.forEach(function (dim, gi) {
+        if (!dim) { unsubmittedN++; return; }
+        blk.items.forEach(function (item) {
+          if (dim[item.id] == null) unclassified[gi] = 1;
+        });
+      });
+      var unclassifiedN = Object.keys(unclassified).length;
 
       blk.items.forEach(function (item) {
         var row = document.createElement('div');
@@ -525,11 +545,9 @@
         row.appendChild(pic);
 
         var vals = [];
-        recs.forEach(function (rec) {
-          var layout = rec && rec.layout;
-          var dim = layout && layout[blk.key];
+        dims.forEach(function (dim) {
           var c = document.createElement('div');
-          if (!dim || typeof dim !== 'object') {
+          if (!dim) {
             c.className = 'cmp-cell na';
             c.textContent = '未提交';
           } else {
@@ -548,7 +566,11 @@
 
         var distinct = {};
         vals.forEach(function (v) { distinct[v] = 1; });
-        var diverge = Object.keys(distinct).length > 1;
+        var nDistinct = Object.keys(distinct).length;
+        var diverge = nDistinct > 1;
+        if (diverge) diffN++;
+        else if (vals.length === groups.length) sameN++;
+        else partialN++;
         var flag = cellDiv('cmp-flag', '');
         if (diverge) {
           row.classList.add('diverge');
@@ -560,6 +582,14 @@
         row.appendChild(flag);
         table.appendChild(row);
       });
+
+      var groupsNote = [];
+      if (unsubmittedN) groupsNote.push(unsubmittedN + ' 组未提交');
+      if (unclassifiedN) groupsNote.push(unclassifiedN + ' 组有未分类');
+      var sum = '已选 ' + groups.length + ' 组：' + (groupsNote.length ? groupsNote.join('、') : '均已提交并分类') +
+        '；共 ' + blk.items.length + ' 幅：' + sameN + ' 幅各组一致，' + diffN + ' 幅组间不同';
+      if (partialN) sum += '，' + partialN + ' 幅有组未分类/未提交（未计入一致或不同）';
+      summary.textContent = sum;
 
       block.appendChild(table);
       wrap.appendChild(block);
