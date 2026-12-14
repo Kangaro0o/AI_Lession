@@ -44,6 +44,11 @@
   var taskPage = 0;                            // 服务端下发的辨光页码（0 = 未进入/未知）
   var lastSentPage = 0;                        // 上一次下发给辨光 iframe 的页码
   var t1Prog = null;                           // 辨光当前分类页进度 {page, done, total}（F-3）
+  var t1ServerLayout = null;                   // 服务端本组 task1 提交记录的 layout（刷新恢复/提交兜底）
+  var t1ServerAnswer = null;                   // 服务端本组 task1 提交记录的 answer（提交兜底）
+  var t1ServerGroup = '';                      // 上述缓存对应的组号
+  var t1RestoredDoc = null;                    // 已处理过刷新恢复的 iframe document（重载即换新对象）
+  var stateLoaded = false;                     // 是否已收到过服务端状态
   var finishedShown = false;
   var LAST_SIG = '__init__';                   // 界面状态签名，变了才重绘
 
@@ -421,6 +426,10 @@
       var app = APP_OF(t);
       if (app && app.ready !== false && typeof app.applyLayout === 'function') {
         try { app.applyLayout(l); } catch (e) {}
+        if (t === 'task1') {
+          var f = frameOf('task1');
+          try { if (f) t1RestoredDoc = f.contentDocument; } catch (e) {}
+        }
         delete layouts[t];
         if (restoreTimers[t]) { clearInterval(restoreTimers[t]); delete restoreTimers[t]; }
         return true;
@@ -459,6 +468,10 @@
   /* 换组：清掉旧组的所有作答/锁定/保存计数，并卸载当前课件 */
   function resetForGroupChange() {
     clearSnapshots();
+    t1ServerLayout = null;
+    t1ServerAnswer = null;
+    t1ServerGroup = '';
+    t1RestoredDoc = null;
     TASKS.forEach(function (t) {
       var f = frameOf(t);
       if (f && f.getAttribute('src') && f.getAttribute('src') !== 'about:blank') {
@@ -470,6 +483,45 @@
     lastSentPage = 0;
     saveCount = {};
     LAST_SIG = '';
+  }
+
+  /* 记录服务端本组 task1 提交（仅取本组；别的组数据一律不用） */
+  function updateTask1ServerRecord(subs) {
+    t1ServerLayout = null;
+    t1ServerAnswer = null;
+    t1ServerGroup = '';
+    if (!group || !subs || typeof subs !== 'object') return;
+    var rec = subs['task1#' + group];
+    if (!rec || typeof rec !== 'object') return;
+    var lay = rec.layout;
+    var ans = rec.answer;
+    if (lay && typeof lay === 'object' && !Array.isArray(lay)) t1ServerLayout = lay;
+    if (ans && typeof ans === 'object' && !Array.isArray(ans)) t1ServerAnswer = ans;
+    t1ServerGroup = group;
+  }
+
+  /* 刷新/重进后从服务端本组 task1 记录恢复第 2/4 页分类：每个 iframe document 只下发一次。
+     本地未提交快照（layouts.task1，来自切换任务）优先，由 restoreTask 还原并标记本 document；
+     服务端无记录时不发消息，iframe 从空开始。 */
+  function maybeRestoreTask1() {
+    if (view !== 'task1') return;
+    var f = frameOf('task1');
+    if (!f) return;
+    var src = f.getAttribute('src') || '';
+    if (!src || src === 'about:blank') return;
+    if (layouts.task1 !== undefined) return;
+    if (!stateLoaded) return;
+    var app = APP_OF('task1');
+    if (!app || app.ready === false || typeof app.applyLayout !== 'function') return;
+    var doc = null;
+    try { doc = f.contentDocument; } catch (e) {}
+    if (!doc || t1RestoredDoc === doc) return;
+    t1RestoredDoc = doc;
+    if (t1ServerGroup === group && t1ServerLayout) {
+      try {
+        f.contentWindow.postMessage({ type: 'task1-restore', layout: t1ServerLayout }, '*');
+      } catch (e) {}
+    }
   }
 
   /* 显示老师指定的那一题：只有这一题的 iframe 露出来 */
@@ -704,6 +756,7 @@
       if (ok !== !!appOk[t]) { appOk[t] = ok; changed = true; }
     });
     if (syncTask1Progress()) changed = true;   // 分类数变化（含还原/翻页）也会同步按钮态
+    maybeRestoreTask1();                       // iframe 就绪后按服务端记录恢复辨光分类
     if (changed) updateButtons();
     setTimeout(watchApp, 400);
   }
@@ -737,6 +790,76 @@
     // 老师端 applyLayout() 要原样吃回去，所以对象不能强转成 []，只有取不到时才退回空数组。
     if (out.layout === null || typeof out.layout !== 'object') out.layout = [];
     return out;
+  }
+
+  /* 分类 map 里已放入非空值的条目数 */
+  function filledEntries(map) {
+    var n = 0;
+    if (map && typeof map === 'object') {
+      for (var k in map) {
+        if (Object.prototype.hasOwnProperty.call(map, k) && map[k] != null && map[k] !== '') n++;
+      }
+    }
+    return n;
+  }
+
+  function plainCopy(obj) {
+    var out = {};
+    if (obj && typeof obj === 'object') {
+      for (var k in obj) {
+        if (Object.prototype.hasOwnProperty.call(obj, k)) out[k] = obj[k];
+      }
+    }
+    return out;
+  }
+
+  /* 辨光提交兜底合并：iframe 恢复失败（或尚未恢复）时本地某页 map 为空，
+     不能用全 null 覆盖服务端已有记录。仅当本地整页为空时用本组服务端旧值补齐；
+     已提交的一页在提交前已要求 8 幅非空，不会被旧值覆盖。 */
+  function preserveTask1Payload(t1Answer, t1Layout) {
+    var ans = (t1Answer && typeof t1Answer === 'object' && !Array.isArray(t1Answer)) ? t1Answer : {};
+    var lay = (t1Layout && typeof t1Layout === 'object' && !Array.isArray(t1Layout)) ? t1Layout : {};
+    var recLay = (t1ServerGroup === group) ? t1ServerLayout : null;
+    var recAns = (t1ServerGroup === group) ? t1ServerAnswer : null;
+
+    if (recLay) {
+      ['map', 'map3'].forEach(function (k) {
+        if (!lay[k] || typeof lay[k] !== 'object' || Array.isArray(lay[k])) {
+          if (recLay[k] && typeof recLay[k] === 'object') lay[k] = plainCopy(recLay[k]);
+        } else if (filledEntries(lay[k]) === 0 && filledEntries(recLay[k]) > 0) {
+          lay[k] = plainCopy(recLay[k]);
+        }
+      });
+    }
+    if (recAns) {
+      ['picks', 'classes'].forEach(function (k) {
+        if (!ans[k] || typeof ans[k] !== 'object' || Array.isArray(ans[k])) {
+          if (recAns[k] && typeof recAns[k] === 'object') ans[k] = plainCopy(recAns[k]);
+        } else if (filledEntries(ans[k]) === 0 && filledEntries(recAns[k]) > 0) {
+          ans[k] = plainCopy(recAns[k]);
+        }
+      });
+    }
+    // 由最终 layout 反推答分类，保证 answer.picks/classes 与 layout.map/map3 一致
+    if (lay.map && typeof lay.map === 'object' && (!ans.picks || filledEntries(ans.picks) === 0)) {
+      var picks = {};
+      for (var id in lay.map) {
+        if (!Object.prototype.hasOwnProperty.call(lay.map, id)) continue;
+        var v = lay.map[id];
+        picks[id] = (v == null || v === '') ? null : (v === 'yes' ? '光源' : '不是光源');
+      }
+      if (filledEntries(picks) > 0) ans.picks = picks;
+    }
+    if (lay.map3 && typeof lay.map3 === 'object' && (!ans.classes || filledEntries(ans.classes) === 0)) {
+      var classes = {};
+      for (var id3 in lay.map3) {
+        if (!Object.prototype.hasOwnProperty.call(lay.map3, id3)) continue;
+        var w = lay.map3[id3];
+        classes[id3] = (w == null || w === '') ? null : (w === 'nat' ? '自然光源' : '人造光源');
+      }
+      if (filledEntries(classes) > 0) ans.classes = classes;
+    }
+    return { answer: ans, layout: lay };
   }
 
 
@@ -863,12 +986,19 @@
     }
 
 
+    var payloadAnswer = d.answer, payloadLayout = d.layout;
+    if (t === 'task1') {
+      var merged = preserveTask1Payload(d.answer, d.layout);
+      payloadAnswer = merged.answer;
+      payloadLayout = merged.layout;
+    }
+
     var body = {
       group: group,
       task: t,
-      answer: d.answer,
+      answer: payloadAnswer,
       shot: d.shot,
-      layout: d.layout,
+      layout: payloadLayout,
       time: nowTime()
     };
 
@@ -1020,6 +1150,8 @@
     // 旧版服务端没有 taskPage 字段 → 按 0 处理，不报错；0/3 不下发
     taskPage = (typeof st.taskPage === 'number') ? st.taskPage : 0;
 
+    stateLoaded = true;
+    updateTask1ServerRecord(st.submissions);
     syncSubmissions(st);
     applyPause();
 
@@ -1029,6 +1161,7 @@
       render();
     }
     pushTaskPage(false);                                     // 页码变了 → 下发；0/3 或未加载则跳过
+    maybeRestoreTask1();
     updateButtons();
   }
 
@@ -1253,7 +1386,11 @@
   // 辨光 iframe 首次进入/刷新/重载后补发一次当前页与提交态（消息可能早于文档就绪）
   (function () {
     var f = frameOf('task1');
-    if (f) f.addEventListener('load', function () { pushTaskPage(true); notifyTask1Submitted(); });
+    if (f) f.addEventListener('load', function () {
+      pushTaskPage(true);
+      notifyTask1Submitted();
+      maybeRestoreTask1();
+    });
   })();
   render();
 

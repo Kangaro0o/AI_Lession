@@ -644,6 +644,19 @@ body{
     goPage(p);
   });
 
+  // 学生端刷新/重进后，外层 student.js 从服务端下发本组 task1 已提交记录的 layout
+  // （map/map3），这里按 applyLayout 同一路径恢复两页分类。只认父窗口同源消息；
+  // 教师回放态（body.review）下忽略，避免覆盖回放内容。
+  window.addEventListener('message', function (ev) {
+    var d = ev.data;
+    if (!d || d.type !== 'task1-restore') return;
+    if (window.parent === window || ev.source !== window.parent) return;
+    if (ev.origin && ev.origin !== location.origin) return;
+    if (!d.layout || typeof d.layout !== 'object' || Array.isArray(d.layout)) return;
+    if (document.body.classList.contains('review')) return;
+    applyTaskLayout(d.layout, false);
+  });
+
   /* 左右排版（页面宽度超过 900px，或横屏且宽度 601px 以上），两端用同一套规则：
      - 左侧框贴着图片：框宽 = 两张图宽 + 列间空隙 + 框的内边距和边框
      - 分类框内的图保持 4:3：宽 = 一行 4 张的宽与两行的高度换算成的宽，两者取小 */
@@ -872,6 +885,22 @@ body{
     document.getElementById('pool3'), notifyProgress);
 
   /* ==================== 大屏快照 / 提交 / 排版还原 ==================== */
+  function applyTaskLayout(l, review) {
+    // review=true：教师单组回放态，隐藏池图区、两个分类框占满（见 body.review 样式）
+    document.body.classList.toggle('review', !!review);
+    if (!l) return;
+    if (l.e) {
+      var t1 = !!l.e.t1, t2 = !!l.e.t2;
+      p1.tried1 = t1; p1.tried2 = t2;
+      // 兼容旧 {t1,t2}：没有 l1/l2 时 lit 跟随 tried
+      p1.lit1 = ('l1' in l.e) ? !!l.e.l1 : t1;
+      p1.lit2 = ('l2' in l.e) ? !!l.e.l2 : t2;
+    }
+    S2.apply(l.map);
+    S3.apply(l.map3);
+    renderP1();
+  }
+
   LC.app({
     title: '任务二',
     lines: function () {
@@ -902,21 +931,7 @@ body{
     getLayout: function () {
       return { map: S2.map, e: { t1: p1.tried1, t2: p1.tried2, l1: p1.lit1, l2: p1.lit2 }, map3: S3.map };
     },
-    applyLayout: function (l, review) {
-      // review=true：教师单组回放态，隐藏池图区、两个分类框占满（见 body.review 样式）
-      document.body.classList.toggle('review', !!review);
-      if (!l) return;
-      if (l.e) {
-        var t1 = !!l.e.t1, t2 = !!l.e.t2;
-        p1.tried1 = t1; p1.tried2 = t2;
-        // 兼容旧 {t1,t2}：没有 l1/l2 时 lit 跟随 tried
-        p1.lit1 = ('l1' in l.e) ? !!l.e.l1 : t1;
-        p1.lit2 = ('l2' in l.e) ? !!l.e.l2 : t2;
-      }
-      S2.apply(l.map);
-      S3.apply(l.map3);
-      renderP1();
-    },
+    applyLayout: applyTaskLayout,
     getCatalog: function () {
       // 供教师端多组对比矩阵使用：两份图片清单 + 缩略图（数据源只此一处）
       function cat(list) {
