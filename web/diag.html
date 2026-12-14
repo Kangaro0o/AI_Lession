@@ -62,7 +62,7 @@ if (!glOK) {
 
 // ---------- 2. 课件文件下载速度 ----------
 var t0 = Date.now();
-fetch('assets/task1-3d.html', { cache: 'no-store' })
+fetch('assets/earth.html', { cache: 'no-store' })
   .then(function (r) {
     log('课件下载: HTTP ' + r.status);
     return r.text();
@@ -82,7 +82,7 @@ fetch('assets/task1-3d.html', { cache: 'no-store' })
 
 // ---------- 3. 真正把 3D 跑到就绪，计时 ----------
 function testIframe(dlMs) {
-  log('--- 开始真正运行 3D 课件 ---');
+  log('--- 开始真正运行 3D 课件（地球） ---');
 
   var probe = document.createElement('iframe');
   probe.style.cssText = 'position:fixed;left:-9999px;width:100%;height:calc(100vh - 190px);';
@@ -93,55 +93,62 @@ function testIframe(dlMs) {
 
   var t1 = Date.now();
   var f = document.createElement('iframe');
-  f.src = 'assets/task1-3d.html';
+  f.src = 'assets/earth.html';
   f.style.cssText = 'position:fixed;right:8px;bottom:8px;width:520px;height:330px;border:2px solid #3ee06a;';
   document.body.appendChild(f);
 
   var tries = 0;
   var iv = setInterval(function () {
     tries++;
-    var A = null;
-    try { A = f.contentWindow.__APP__; } catch (e) {
+    var A = null, doc = null, loadingEl = null, loadingVisible = false, fallbackText = '';
+    try {
+      doc = f.contentWindow.document;
+      A = f.contentWindow.__EARTH__;
+      loadingEl = doc.getElementById('loading');
+      if (loadingEl) {
+        var st = f.contentWindow.getComputedStyle(loadingEl);
+        loadingVisible = st.display !== 'none' && loadingEl.style.opacity !== '0';
+        if (loadingEl.classList.contains('fallback')) fallbackText = (loadingEl.textContent || '').trim();
+      }
+    } catch (e) {
       log('读取画面出错 x ' + e.message);
       clearInterval(iv);
       return;
     }
-    if (A && A.ready) {
+
+    // 地球页在 WebGL 创建失败或纹理加载失败时会切成 .fallback 静态提示
+    if (loadingEl && loadingEl.classList.contains('fallback')) {
+      clearInterval(iv);
+      log('3D 课件降级 x ' + (fallbackText || '设备无法渲染地球'));
+      log('');
+      verdict('bad', '结论：这台设备无法显示 3D 地球\n' +
+        (glOK ? '（浏览器支持 3D，但课件贴图/渲染失败，可刷新重试）'
+              : '（浏览器的 3D 功能没打开或不被支持）'));
+      return;
+    }
+
+    if (A && A.scene && A.camera) {
+      if (loadingVisible) return;   // 还在生成贴图，继续等
       clearInterval(iv);
       var inner = f.contentWindow;
-      var c2 = inner.document.querySelector('canvas');
+      var c2 = doc.querySelector('canvas');
       var sec = ((Date.now() - t1) / 1000).toFixed(1);
       log('3D 就绪 v  用时 ' + sec + ' 秒');
-      log('  器官数量: ' + A.organs.length + ' 个');
+      log('  场景对象: ' + A.scene.children.length + ' 个');
       log('  画面尺寸: ' + inner.innerWidth + ' x ' + inner.innerHeight);
       log('  画布尺寸: ' + (c2 ? c2.width + ' x ' + c2.height : '没有画布 x'));
-
-      // 关键一项：器官是不是真的出现在画面里（不是只"加载完"）
-      var inView = 0, outView = 0;
-      try {
-        A.organs.forEach(function (o) {
-          var c = o.center.clone();
-          o.group.localToWorld(c);
-          c.project(A.camera);
-          if (c.x > -1 && c.x < 1 && c.y > -1 && c.y < 1) inView++; else outView++;
-        });
-      } catch (e) { log('  检查画面出错: ' + e.message); }
-      log('  在画面里的器官: ' + inView + ' 个'
-        + (outView ? '（' + outView + ' 个在画面外 x）' : ''));
       log('');
       if (glOK) {
-        verdict(inView > 0 ? 'ok' : 'bad',
-          inView > 0
-            ? '结论：一切正常！\n课件加载用时 ' + sec + ' 秒，画面里能看到 ' + inView + ' 个器官。'
-            : '结论：课件加载完了，但器官没在画面里\n（镜头取景有问题）');
+        verdict('ok', '结论：一切正常！\n地球课件加载并渲染完成，用时 ' + sec + ' 秒。');
       }
     } else if (tries > 80) {
       clearInterval(iv);
       log('40 秒内没有就绪 x');
-      log('  __APP__: ' + (A ? ('有，ready=' + A.ready) : '还没有'));
+      log('  __EARTH__: ' + (A ? '有' : '还没有'));
+      log('  加载遮罩: ' + (loadingEl ? (loadingVisible ? '仍在显示' : '已隐藏') : '没有找到'));
       log('');
       if (glOK) {
-        verdict('bad', '结论：这台设备能跑 3D，但课件 40 秒都没加载出来\n' +
+        verdict('bad', '结论：这台设备能跑 3D，但地球课件 40 秒都没加载出来\n' +
           '（多半是网络太慢，或设备性能不够）');
       }
     }

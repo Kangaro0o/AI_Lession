@@ -18,6 +18,9 @@
   var accepting = true;                        // 老师是否还允许上传
   var view = '';                               // 老师说现在做的是哪一题（'' = 还没有任务）
   var groupConfirmed = false;                  // 服务端已经确认过本机选的组号
+  var pickPending = false;                     // 选组请求在途：先别让学生提交
+  var pickSeq = 0;                             // 选组请求序号：过期响应直接丢弃
+  var lastVersion = -1;                        // 已应用的最新状态版本，旧响应不再回写
   var locked = { task1: false, task3: false, task4: false };   // 本题已提交 → 锁定
   var busy = { task1: false, task3: false, task4: false };     // 正在提交中
   var submittedAt = { task1: 0, task3: 0, task4: 0 };              // 本机提交成功的时间（防抖用）
@@ -100,66 +103,150 @@
   }
   sel.addEventListener('change', function () { syncGroup(); });
 
+  function apiPost(url, body) {
+    return fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body || {})
+    }).then(function (r) { return r.json(); });
+  }
+
   /* 告诉服务端"这组就位了"；两台平板抢同一个组号时，后到的会被拒绝。
-     同一台平板换组时服务端会自动释放旧组，永远只占一个组号。 */
+     换组时先释放旧组、重置课件清空作答，再发新组 pick；请求按序号串行，
+     过期响应直接丢弃，网络失败自动指数退避重试（M-21/M-28/M-29）。 */
   function syncGroup() {
-    var prev = group;                               // 换组失败时回到原来的组
-    group = sel.value;
-    groupConfirmed = false;
-    if (!group) {
+    var prev = group;
+    var want = sel.value;
+    var seq = ++pickSeq;
+    pickPending = true;
+
+    if (!want) {
+      if (prev) apiPost('/api/kick', { group: prev }).catch(function () {});
+      group = '';
+      groupConfirmed = false;
+      pickPending = false;
+      try { localStorage.removeItem('ic_group'); } catch (e) {}
+      resetForGroupChange();
       setStatus('请先选好你的组号');
       LAST_SIG = '';
       render();
+      updateButtons();
       return;
     }
+
+    var changing = !!(prev && prev !== want);
+    var backup = changing ? captureLayouts() : null;   // 组号被抢时回退用
+    if (changing) resetForGroupChange();               // 旧组未提交答案不能带进新组
+
+    group = want;
+    groupConfirmed = false;
     try {
       localStorage.setItem('ic_group', group);
       localStorage.setItem('ic_class', MY_CLASS);     // 记住"这是第几节课选的"
     } catch (e) {}
 
     setGridDisabled(true);
+    LAST_SIG = '';
+    render();                                          // 先显示新组的空白课件
+    updateButtons();                                   // 选组在途时禁用提交
+    setStatus('正在连接大屏…');
+    netBar(false);
+
+    var released = !changing;
+    var attempts = 0;
 
     function ok() {
+      if (seq !== pickSeq) return;
+      pickPending = false;
       setGridDisabled(false);
+      netBar(false);
       setStatus('已选择第 ' + group + ' 组，做完点「提交任务」。', true);
       LAST_SIG = '';
       render();
+      updateButtons();
       pollState();
       toast('已选择第 ' + group + ' 组', 'ok');
     }
 
-    fetch('/api/pick', {                            // 告诉大屏"这组就位了"
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ group: group, dev: DEV_ID })
-    }).then(function (r) { return r.json(); }).then(function (res) {
-      if (res && res.ok) { ok(); return; }
-      if (res && res.error === 'taken') {
-        // 这一组已经被别的平板选走了 → 换一组；之前选过组则退回去
-        toast('这一组已经有别的平板选了', 'bad');
-        setGridDisabled(false);
-        LAST_SIG = '';
-        if (prev) {
-          group = prev;
-          sel.value = prev;
-          try { localStorage.setItem('ic_group', prev); } catch (e) {}
-          setStatus('已选择第 ' + prev + ' 组，做完点「提交任务」。', true);
-        } else {
-          try { localStorage.removeItem('ic_group'); } catch (e) {}
-          group = '';
-          sel.value = '';
-          setStatus('请先选好你的组号');
-        }
-        render();
+    function taken() {
+      if (seq !== pickSeq) return;
+      pickPending = false;
+      setGridDisabled(false);
+      toast('这一组已经有别的平板选了', 'bad');
+      if (prev) {
+        group = prev;
+        sel.value = prev;
+        try { localStorage.setItem('ic_group', prev); } catch (e) {}
+        setStatus('已选择第 ' + prev + ' 组，做完点「提交任务」。', true);
+        restoreLayouts(backup);
+      } else {
+        group = '';
+        sel.value = '';
+        try { localStorage.removeItem('ic_group'); } catch (e) {}
+        resetForGroupChange();
+        setStatus('请先选好你的组号');
+      }
+      LAST_SIG = '';
+      render();
+      updateButtons();
+    }
+
+    function retryOrFail() {
+      if (seq !== pickSeq) return;
+      attempts++;
+      if (attempts <= 4) {
+        netBar(true);
+        setStatus('网络不稳，正在自动重试连接大屏…');
+        toast('还没连上大屏，正在自动重试…', 'bad');
+        setTimeout(function () { if (seq === pickSeq) attempt(); },
+          Math.min(500 * Math.pow(2, attempts - 1), 4000));
         return;
       }
-      ok();                                          // 其它情况（比如老师还没开始）不拦着
-    }).catch(function () {
-      // 网络问题不拦着，界面照常走，轮询会自己重试
+      // 重试用尽：服务端没有登记本组，本地也必须回到未选组状态，
+      // 否则会出现界面“已选第 N 组”、服务端 picked 为空、还能提交的情况（M-29 残留）。
+      pickPending = false;
       setGridDisabled(false);
       netBar(true);
-      ok();
-    });
+      group = '';
+      groupConfirmed = false;
+      sel.value = '';
+      try { localStorage.removeItem('ic_group'); } catch (e) {}
+      resetForGroupChange();
+      LAST_SIG = '';
+      setStatus('选组失败，请重试');
+      toast('选组失败，请重试', 'bad');
+      render();                                            // group 为空 → 回到选组遮罩
+      updateButtons();
+    }
+
+    function attempt() {
+      if (seq !== pickSeq) return;
+      var pre;
+      if (released) {
+        pre = Promise.resolve();
+      } else {
+        released = true;
+        pre = apiPost('/api/kick', { group: prev }).catch(function () {});
+      }
+      pre.then(function () {
+        if (seq !== pickSeq) return null;
+        return fetch('/api/pick', {                    // 告诉大屏"这组就位了"
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ group: group, dev: DEV_ID })
+        }).then(function (r) { return r.json(); });
+      }).then(function (res) {
+        if (seq !== pickSeq) return;                   // 过期响应
+        if (res && res.ok) { ok(); return; }
+        if (res && res.error === 'taken') { taken(); return; }
+        retryOrFail();
+      }).catch(function () {
+        if (seq !== pickSeq) return;
+        retryOrFail();
+      });
+    }
+
+    attempt();
   }
 
   function checkClass(serverClass) {
@@ -168,11 +255,10 @@
     if (MY_CLASS === s) return;
     var had = (MY_CLASS !== '');
     MY_CLASS = s;
-    try {
-      localStorage.setItem('ic_class', s);
-      localStorage.removeItem('ic_group');           // 换课了，上次选的组号作废
-    } catch (e) {}
-    if (had && group) {
+    try { localStorage.setItem('ic_class', s); } catch (e) {}
+    if (!had) return;                                // 首帧课次晚到：只补齐，不清理 ic_group（M-39）
+    try { localStorage.removeItem('ic_group'); } catch (e) {}   // 换课了，上次选的组号作废
+    if (group) {
       group = '';
       sel.value = '';
       LAST_SIG = '';
@@ -186,13 +272,13 @@
      二、小工具：提示条 / 状态 / 网络提示
      ============================================================ */
   var toastTimer = null;
-  function toast(msg, kind) {
+  function toast(msg, kind, ms) {
     var t = $('#toast');
     if (!t) return;
     t.textContent = msg;
     t.className = 'toast show' + (kind ? ' ' + kind : '');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { t.className = 'toast'; }, 2200);
+    toastTimer = setTimeout(function () { t.className = 'toast'; }, ms || 2200);
   }
 
   function netBar(on) {
@@ -226,17 +312,33 @@
     unloadIntro();
     var ico = $('#waitIco'), title = $('#waitTitle'), sub = $('#waitSub');
     var grid = $('#pickGrid'), tip = $('#pickTip');
+    // 任务四（溯光）只在教师大屏上呈现。学生刷新/断线重连/新进入时若正处在
+    // 任务四，不能停在“选择组号/等发布任务”的空白等待页，要给出明确说明（M-36）。
+    var task4Only = started && view === 'task4';
 
     if (!group) {                                    // ① 刚进来：先选组号
-      if (ico) ico.textContent = '👋';
-      if (title) title.textContent = '选择你们的组号';
-      // 老师已经把任务发出来了，但你们还没选组号 → 提醒一句（提示条固定写规矩）
-      if (sub) sub.textContent = (started && view) ? '老师已发布任务，先点一下你们组是几号' : '点一下你们组是几号';
+      if (task4Only) {
+        if (ico) ico.textContent = '🌌';
+        if (title) title.textContent = '老师正在使用任务四（溯光）';
+        if (sub) sub.textContent = '本机不显示，请稍候；可以先选好组号，老师切回其他任务就会自动进入。';
+      } else {
+        if (ico) ico.textContent = '👋';
+        if (title) title.textContent = '选择你们的组号';
+        // 老师已经把任务发出来了，但你们还没选组号 → 提醒一句（提示条固定写规矩）
+        if (sub) sub.textContent = (started && view) ? '老师已发布任务，先点一下你们组是几号' : '点一下你们组是几号';
+      }
       if (grid) grid.style.display = '';
       setGridDisabled(false);
       if (tip) tip.textContent = '一个组号只能一台平板，一台平板也只选一个组号';
 
-    } else {                                         // ② 选好了，但老师还没发任务
+    } else if (task4Only) {                          // ② 老师正在用任务四：学生端不呈现
+      if (ico) ico.textContent = '🌌';
+      if (title) title.textContent = '老师正在使用任务四（溯光）';
+      if (sub) sub.textContent = '本机不显示，请稍候。老师切回其他任务后会自动进入。';
+      if (grid) grid.style.display = 'none';
+      if (tip) tip.textContent = '';
+
+    } else {                                         // ③ 选好了，但老师还没发任务
       if (ico) ico.textContent = '⏳';
       if (title) title.textContent = '请等老师发布任务';
       if (sub) sub.textContent = '第 ' + group + ' 组已经就位，老师把任务发出来，这里就会自动出现。';
@@ -246,7 +348,8 @@
     fitMask();
     var mask = $('#waitMask');
     if (mask) mask.classList.add('show');
-    // 任务区真的收起（不只是被盖住）
+    // 任务区真的收起（不只是被盖住）；课件卸载前先留下作答快照（M-40）
+    TASKS.forEach(unloadTask);
     $$('.tab').forEach(function (x) { x.classList.remove('active'); });
     $$('.task').forEach(function (s) { s.classList.remove('active'); });
   }
@@ -254,6 +357,102 @@
   function hideWait() {
     var mask = $('#waitMask');
     if (mask) mask.classList.remove('show');
+  }
+
+  /* ============================================================
+     三·五、iframe 生命周期：卸载前用 __APP__.getLayout() 留快照，
+     重新加载后再 applyLayout 还原，未提交作答不丢（M-26/M-40）。
+     ============================================================ */
+  var layouts = {};                // task -> 最近一次未提交的作答/摆法
+  var restoreTimers = {};
+
+  function snapshotTask(t) {
+    var f = frameOf(t);
+    if (!f) return;
+    var src = f.getAttribute('src') || '';
+    if (!src || src === 'about:blank') return;
+    var app = APP_OF(t);
+    if (!app || typeof app.getLayout !== 'function') return;
+    try {
+      var l = app.getLayout();
+      if (l && typeof l === 'object') layouts[t] = l;
+    } catch (e) {}
+  }
+
+  function unloadTask(t) {
+    var f = frameOf(t);
+    if (!f) return;
+    var src = f.getAttribute('src') || '';
+    if (!src || src === 'about:blank') return;
+    snapshotTask(t);
+    f.src = 'about:blank';
+  }
+
+  function clearSnapshots() {
+    layouts = {};
+    TASKS.forEach(function (t) {
+      if (restoreTimers[t]) { clearInterval(restoreTimers[t]); delete restoreTimers[t]; }
+    });
+  }
+
+  function restoreTask(t) {
+    var l = layouts[t];
+    if (l === undefined) return;
+    if (restoreTimers[t]) { clearInterval(restoreTimers[t]); delete restoreTimers[t]; }
+    var n = 0;
+    function go() {
+      var app = APP_OF(t);
+      if (app && app.ready !== false && typeof app.applyLayout === 'function') {
+        try { app.applyLayout(l); } catch (e) {}
+        delete layouts[t];
+        if (restoreTimers[t]) { clearInterval(restoreTimers[t]); delete restoreTimers[t]; }
+        return true;
+      }
+      return false;
+    }
+    if (go()) return;
+    restoreTimers[t] = setInterval(function () {
+      if (go() || ++n > 80) {
+        clearInterval(restoreTimers[t]);
+        delete restoreTimers[t];
+      }
+    }, 200);
+  }
+
+  function captureLayouts() {
+    var backup = {};
+    TASKS.forEach(function (t) {
+      var f = frameOf(t);
+      if (!f) return;
+      var src = f.getAttribute('src') || '';
+      if (!src || src === 'about:blank') return;
+      var app = APP_OF(t);
+      if (app && typeof app.getLayout === 'function') {
+        try { backup[t] = app.getLayout(); } catch (e) {}
+      }
+    });
+    return backup;
+  }
+
+  function restoreLayouts(backup) {
+    if (!backup) return;
+    Object.keys(backup).forEach(function (t) { layouts[t] = backup[t]; restoreTask(t); });
+  }
+
+  /* 换组：清掉旧组的所有作答/锁定/保存计数，并卸载当前课件 */
+  function resetForGroupChange() {
+    clearSnapshots();
+    TASKS.forEach(function (t) {
+      var f = frameOf(t);
+      if (f && f.getAttribute('src') && f.getAttribute('src') !== 'about:blank') {
+        f.setAttribute('src', 'about:blank');
+      }
+    });
+    unloadIntro();
+    resetAllLocks();
+    lastSentPage = 0;
+    saveCount = {};
+    LAST_SIG = '';
   }
 
   /* 显示老师指定的那一题：只有这一题的 iframe 露出来 */
@@ -265,15 +464,19 @@
     unloadIntro();
     $$('.tab').forEach(function (x) { x.classList.toggle('active', x.dataset.tab === t); });
     $$('.task').forEach(function (s) { s.classList.toggle('active', s.id === t); });
-    /* 只让当前这一题的课件加载并渲染，其余卸掉：平板上几个 3D 同时跑会卡 */
+    /* 只让当前这一题的课件加载并渲染，其余卸掉：平板上几个 3D 同时跑会卡。
+       卸载前快照、重新加载后还原，老师切走再切回不丢未提交作答。 */
     TASKS.forEach(function (x) {
       var f = frameOf(x);
       if (!f) return;
       if (x === t) {
         var want = f.getAttribute('data-src') || ('assets/' + x + '.html?mini=1');
-        if (!f.getAttribute('src') || f.getAttribute('src') === 'about:blank') f.src = want;
-      } else if (f.getAttribute('src') && f.getAttribute('src') !== 'about:blank') {
-        f.src = 'about:blank';
+        if (!f.getAttribute('src') || f.getAttribute('src') === 'about:blank') {
+          f.src = want;
+          restoreTask(x);                    // 有快照就等 __APP__ 就绪后还原
+        }
+      } else {
+        unloadTask(x);                       // 内含快照
       }
     });
   }
@@ -288,10 +491,7 @@
     hideWait();
     $$('.tab').forEach(function (x) { x.classList.toggle('active', x.dataset.tab === 'intro'); });
     $$('.task').forEach(function (s) { s.classList.toggle('active', s.id === 'introSec'); });
-    TASKS.forEach(function (x) {          // 只让地球在跑，四个任务的课件全部卸掉
-      var f = frameOf(x);
-      if (f && f.getAttribute('src') && f.getAttribute('src') !== 'about:blank') f.src = 'about:blank';
-    });
+    TASKS.forEach(unloadTask);            // 只让地球在跑，四个任务卸载但保留作答快照
     var fi = document.getElementById('stageIntro');
     if (fi && (!fi.getAttribute('src') || fi.getAttribute('src') === 'about:blank')) {
       fi.src = fi.getAttribute('data-src');
@@ -301,7 +501,8 @@
   /* 按现在的状态决定屏幕上该显示什么 */
   function render() {
     if (finishedShown) return;
-    if (!group || !started) { showWait(); return; }
+    // 任务四学生端不呈现：显示专用说明遮罩，而不是留下空白/上一任务视图（M-36）
+    if (!group || !started || view === 'task4') { showWait(); return; }
     if (!view) { showIntro(); return; }
     showTask(view);
   }
@@ -410,6 +611,11 @@
      优先级 已提交 > 正在提交 > 课件没加载完 > 正常 */
   function updateButtons() {
     TASKS.forEach(restoreButton);
+    // 保存按钮同样要跟着组号/暂停/开课状态走；正在保存时由 saveOnce 自己管
+    var save = document.querySelector('button[data-act="save"][data-task="task3"]');
+    if (save && save.textContent !== '保存中…') {
+      save.disabled = finishedShown || paused || !started || pickPending || !group;
+    }
   }
 
   /* iframe 里的 __APP__ 还没出现（课件还在加载）之前不让点提交 —— 否则会交上去一份空答案。
@@ -482,7 +688,8 @@
       return;
     }
     btn.textContent = appOk[t] ? '提交任务' : '课件加载中…';   // 课件还没就绪 → 先别交空卷
-    btn.disabled = finishedShown || paused || !started || !appOk[t];
+    // 没选到组（还在选组/选组失败）也不能提交：服务端没有登记的组不能交卷（M-29）
+    btn.disabled = finishedShown || paused || !started || !appOk[t] || pickPending || !group;
   }
 
 
@@ -490,6 +697,7 @@
   var saveCount = {};
   function saveOnce() {
     if (finishedShown) return;
+    if (pickPending) { toast('正在连接大屏，稍等一下', 'bad'); return; }
     if (!group) { toast('请先选择组号', 'bad'); return; }
     var t = 'task3';
     if (view !== t) return;
@@ -507,7 +715,14 @@
       if (res && res.ok) {
         saveCount[t] = res.count || ((saveCount[t] || 0) + 1);
         if (btn) btn.textContent = '保存一次（已存 ' + saveCount[t] + ' 次）';
-        toast('已保存第 ' + saveCount[t] + ' 次', 'ok');
+        if (res.dropped) {
+          // 服务端只保留最近若干次快照；达到上限时明确告诉学生早期快照已被丢弃（M-07）
+          var capMsg = '已达保存上限，最早的快照已被丢弃';
+          if (res.limit) capMsg += '（最多保留 ' + res.limit + ' 次）';
+          toast(capMsg, 'bad', 4200);
+        } else {
+          toast('已保存第 ' + saveCount[t] + ' 次', 'ok');
+        }
       } else {
         if (btn) btn.textContent = '保存一次';
         toast('保存没成功，请再点一次', 'bad');
@@ -518,6 +733,28 @@
     });
   }
 
+  /* 辨光防空卷：课件若提供 isComplete 优先用；否则看 getAnswer() 的 picks/classes。
+     一张都没分类就给提示，不让学生交空卷把自己锁住（M-54）。 */
+  function task1HasContent() {
+    var app = APP_OF('task1');
+    if (!app) return false;
+    if (typeof app.isComplete === 'function') {
+      try { return !!app.isComplete(); } catch (e) {}
+    }
+    if (typeof app.getAnswer !== 'function') return false;
+    var a;
+    try { a = app.getAnswer(); } catch (e) { return false; }
+    if (!a || typeof a !== 'object') return false;
+    function any(o) {
+      if (!o || typeof o !== 'object') return false;
+      for (var k in o) {
+        if (Object.prototype.hasOwnProperty.call(o, k) && o[k] != null && o[k] !== '') return true;
+      }
+      return false;
+    }
+    return any(a.picks) || any(a.classes);
+  }
+
   function submitTask(t) {
     if (finishedShown) return;
     if (!group) { toast('请先选择组号', 'bad'); render(); return; }
@@ -525,6 +762,10 @@
     if (paused) { toast('老师已暂停，请听讲', 'bad'); return; }
     if (locked[t]) { toast('本题已经提交过了', 'bad'); return; }
     if (busy[t]) return;                                     // 正在提交，别重复点
+    if (t === 'task1' && !task1HasContent()) {
+      toast('先把图片分到两边，至少分类一张再提交', 'bad');
+      return;
+    }
 
     busy[t] = true;
     var btn = btnOf(t);
@@ -623,6 +864,7 @@
     if (!d || d.type !== 'task1-submit') return;
     var f = frameOf('task1');
     if (!f || e.source !== f.contentWindow) return;
+    if (e.origin && e.origin !== location.origin) return;
     if (view !== 'task1') return;
     submitTask('task1');
   });
@@ -658,6 +900,11 @@
   }
 
   function handleState(st) {
+    // 迟到的旧状态（版本更小）直接丢弃：不能把刚选的组号清掉（M-30）
+    if (typeof st.version === 'number') {
+      if (st.version < lastVersion) return;
+      lastVersion = st.version;
+    }
     if (st.finished) { showFinished(); return; }              // 老师已下课
     checkClass(st.classId);
 

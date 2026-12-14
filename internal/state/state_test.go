@@ -2,7 +2,9 @@ package state
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -33,7 +35,7 @@ func TestStartClearsPreviousLesson(t *testing.T) {
 	m.st.Started = false
 	m.st.Submissions["task1#1"] = &Submission{Group: "1", Task: "task1"}
 	m.st.Annot = []Stroke{{Color: "#f00", Width: 3, Pts: [][2]float64{{0, 0}, {1, 1}}}}
-	ver := m.Start(true)
+	ver, _ := m.Start(true)
 	if !m.st.Started || m.st.Paused != true || m.st.Accepting {
 		t.Fatalf("start flags wrong: %+v", m.st)
 	}
@@ -74,23 +76,23 @@ func TestPauseArchivesRound(t *testing.T) {
 
 func TestPickConflict(t *testing.T) {
 	m, _ := NewManager(&memPersister{})
-	if _, code := m.Pick("01", "devA"); code != "" {
+	if _, code, _ := m.Pick("01", "devA"); code != "" {
 		t.Fatalf("pick A: %s", code)
 	}
 	if _, ok := m.st.Picked["1"]; !ok {
 		t.Fatalf("group \"01\" was not normalised: %#v", m.st.Picked)
 	}
-	if _, code := m.Pick("1", "devA"); code != "" {
+	if _, code, _ := m.Pick("1", "devA"); code != "" {
 		t.Fatalf("same device re-pick: %s", code)
 	}
-	if _, code := m.Pick("1", "devB"); code != "taken" {
+	if _, code, _ := m.Pick("1", "devB"); code != "taken" {
 		t.Fatalf("expected taken, got %q", code)
 	}
-	if _, code := m.Pick("99", "devA"); code != "bad group" {
+	if _, code, _ := m.Pick("99", "devA"); code != "bad group" {
 		t.Fatalf("expected bad group, got %q", code)
 	}
 	// 同一台平板换组：旧组被释放，只保留新组
-	if _, code := m.Pick("2", "devA"); code != "" {
+	if _, code, _ := m.Pick("2", "devA"); code != "" {
 		t.Fatalf("move devA to group 2: %s", code)
 	}
 	if _, ok := m.st.Picked["1"]; ok {
@@ -100,35 +102,35 @@ func TestPickConflict(t *testing.T) {
 		t.Fatalf("devA did not take group 2: %#v", m.st.Picked)
 	}
 	// 旧组释放后，别的平板可以选
-	if _, code := m.Pick("1", "devB"); code != "" {
+	if _, code, _ := m.Pick("1", "devB"); code != "" {
 		t.Fatalf("pick released group: %s", code)
 	}
 	m.Kick("1")
-	if _, code := m.Pick("1", "devB"); code != "" {
+	if _, code, _ := m.Pick("1", "devB"); code != "" {
 		t.Fatalf("after kick: %s", code)
 	}
 }
 
 func TestSubmitRulesAndOverwrite(t *testing.T) {
 	m, _ := NewManager(&memPersister{})
-	if _, code := m.Submit(Submission{Group: "1", Task: "task1"}); code != "not_started" {
+	if _, code, _ := m.Submit(Submission{Group: "1", Task: "task1"}); code != "not_started" {
 		t.Fatalf("expected not_started, got %q", code)
 	}
 	m.Start(true)
 	v := "task1"
 	m.SetView(&v)
 	m.Pause(false)
-	ver1, code := m.Submit(Submission{Group: "01", Task: "task1", Answer: map[string]any{"yes": []any{"a"}}})
+	ver1, code, _ := m.Submit(Submission{Group: "01", Task: "task1", Answer: map[string]any{"yes": []any{"a"}}})
 	if code != "" || ver1 == 0 {
 		t.Fatalf("submit: %d %q", ver1, code)
 	}
 	if _, ok := m.st.Submissions["task1#1"]; !ok {
 		t.Fatalf("group \"01\" was not normalised to \"1\": %#v", m.st.Submissions)
 	}
-	if _, code := m.Submit(Submission{Group: "2", Task: "task3"}); code != "not_current" {
+	if _, code, _ := m.Submit(Submission{Group: "2", Task: "task3"}); code != "not_current" {
 		t.Fatalf("expected not_current, got %q", code)
 	}
-	ver2, code := m.Submit(Submission{Group: "1", Task: "task1", Answer: map[string]any{"yes": []any{"b"}}})
+	ver2, code, _ := m.Submit(Submission{Group: "1", Task: "task1", Answer: map[string]any{"yes": []any{"b"}}})
 	if code != "" {
 		t.Fatalf("overwrite submit: %q", code)
 	}
@@ -142,15 +144,15 @@ func TestSubmitRulesAndOverwrite(t *testing.T) {
 	if got != "b" {
 		t.Fatalf("latest submit should win, got %v", got)
 	}
-	if _, code := m.Submit(Submission{Group: "abc", Task: "task1"}); code != "bad group" {
+	if _, code, _ := m.Submit(Submission{Group: "abc", Task: "task1"}); code != "bad group" {
 		t.Fatalf("non-numeric group: %q", code)
 	}
-	if _, code := m.Submit(Submission{Group: "16", Task: "task1"}); code != "bad group" {
+	if _, code, _ := m.Submit(Submission{Group: "16", Task: "task1"}); code != "bad group" {
 		t.Fatalf("out-of-range group: %q", code)
 	}
 	// Empty group keeps the original server's "未编号" fallback, and the
 	// sentinel is idempotent when normalisation runs twice.
-	if _, code := m.Submit(Submission{Group: "", Task: "task1", Answer: map[string]any{}}); code != "" {
+	if _, code, _ := m.Submit(Submission{Group: "", Task: "task1", Answer: map[string]any{}}); code != "" {
 		t.Fatalf("empty group submit: %q", code)
 	}
 	if _, ok := m.st.Submissions["task1#未编号"]; !ok {
@@ -189,7 +191,7 @@ func TestGroupNormalization(t *testing.T) {
 
 func TestAnnotations(t *testing.T) {
 	m, _ := NewManager(&memPersister{})
-	seq, count := m.Annot("add", Stroke{Color: "#ff3b30", Width: 3, Pts: [][2]float64{{0.1, 0.2}, {0.3, 0.4}}})
+	seq, count, _ := m.Annot("add", Stroke{Color: "#ff3b30", Width: 3, Pts: [][2]float64{{0.1, 0.2}, {0.3, 0.4}}})
 	if seq != 1 || count != 1 {
 		t.Fatalf("add: %d %d", seq, count)
 	}
@@ -327,5 +329,207 @@ func TestStateViewIncludesTaskPage(t *testing.T) {
 	}
 	if !strings.Contains(string(b), `"taskPage":2`) {
 		t.Fatalf("serialised StateView missing taskPage: %s", b)
+	}
+}
+
+// flakyPersister keeps the latest snapshot in memory and can be told to fail
+// the next Save, simulating a full disk / locked database.
+type flakyPersister struct {
+	mu    sync.Mutex
+	saved *State
+	fail  bool
+}
+
+func (p *flakyPersister) Load() (*State, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.saved == nil {
+		return nil, nil
+	}
+	c := p.saved.Clone()
+	return &c, nil
+}
+
+func (p *flakyPersister) Save(s *State) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.fail {
+		return errors.New("database is locked")
+	}
+	c := s.Clone()
+	p.saved = &c
+	return nil
+}
+
+func (p *flakyPersister) setFail(v bool) {
+	p.mu.Lock()
+	p.fail = v
+	p.mu.Unlock()
+}
+
+func TestRestartKeepsArchivedRounds(t *testing.T) {
+	p := &flakyPersister{}
+	m, err := NewManager(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Start(true)
+	v := "task1"
+	m.SetView(&v)
+	m.Pause(false)
+	if _, code, _ := m.Submit(Submission{Group: "1", Task: "task1", Answer: map[string]any{}}); code != "" {
+		t.Fatalf("submit: %s", code)
+	}
+	if _, err := m.Pause(false); err != nil { // archive round 1, round becomes 2
+		t.Fatal(err)
+	}
+	if len(m.st.Rounds["1"]) != 1 || m.st.Round != 2 {
+		t.Fatalf("pre-restart rounds: %#v round=%d", m.st.Rounds, m.st.Round)
+	}
+
+	// A fresh Manager loads the persisted snapshot, then main calls
+	// ResetEphemeral just like a real restart.
+	m2, err := NewManager(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m2.ResetEphemeral(); err != nil {
+		t.Fatal(err)
+	}
+	st := m2.State()
+	if st.Round != 2 {
+		t.Fatalf("round after restart = %d, want 2", st.Round)
+	}
+	if len(st.Rounds["1"]) != 1 {
+		t.Fatalf("archived round lost after restart: %#v", st.Rounds)
+	}
+	if st.Started || !st.Paused || st.View != nil {
+		t.Fatalf("live controls should reset: %+v", st)
+	}
+}
+
+func TestPersistFailureRollsBack(t *testing.T) {
+	p := &flakyPersister{}
+	m, _ := NewManager(p)
+	if _, err := m.Start(true); err != nil {
+		t.Fatal(err)
+	}
+	v := "task1"
+	if _, err := m.SetView(&v); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Pause(false); err != nil {
+		t.Fatal(err)
+	}
+	verBefore := m.State().Version
+	p.setFail(true)
+
+	if _, _, err := m.Pick("1", "pad-A"); !errors.Is(err, ErrPersist) {
+		t.Fatalf("Pick error = %v, want ErrPersist", err)
+	}
+	if got := m.State(); got.Version != verBefore || len(got.Picked) != 0 {
+		t.Fatalf("failed pick changed memory: version=%d picked=%#v", got.Version, got.Picked)
+	}
+	if _, _, err := m.Submit(Submission{Group: "1", Task: "task1", Answer: map[string]any{}}); !errors.Is(err, ErrPersist) {
+		t.Fatalf("Submit error = %v, want ErrPersist", err)
+	}
+	if got := m.State(); len(got.Submissions) != 0 {
+		t.Fatalf("failed submit changed memory: %#v", got.Submissions)
+	}
+	if _, _, err := m.SaveSnapshot("task1", "1", Save{Time: "10:00"}); !errors.Is(err, ErrPersist) {
+		t.Fatalf("SaveSnapshot error = %v, want ErrPersist", err)
+	}
+	if got := m.State(); len(got.Saves) != 0 {
+		t.Fatalf("failed save changed memory: %#v", got.Saves)
+	}
+	if _, err := m.Pause(true); !errors.Is(err, ErrPersist) {
+		t.Fatalf("Pause error = %v, want ErrPersist", err)
+	}
+	if got := m.State(); !got.Accepting || got.Paused {
+		t.Fatalf("failed pause changed memory: paused=%v accepting=%v", got.Paused, got.Accepting)
+	}
+}
+
+func TestPickEmptyDeviceCannotBypassClaim(t *testing.T) {
+	m, _ := NewManager(&memPersister{})
+	if _, code, _ := m.Pick("1", "pad-A"); code != "" {
+		t.Fatalf("pick A: %s", code)
+	}
+	// An empty dev must not steal or clear an existing claim.
+	if _, code, _ := m.Pick("1", ""); code != "taken" {
+		t.Fatalf("empty dev on claimed group: %q, want taken", code)
+	}
+	if p := m.st.Picked["1"]; p == nil || p.Dev != "pad-A" {
+		t.Fatalf("claim was overwritten: %#v", m.st.Picked)
+	}
+	// A free group with an empty dev is allowed and recorded as an empty
+	// device; it cannot block the group forever for a real tablet.
+	if _, code, _ := m.Pick("2", ""); code != "" {
+		t.Fatalf("empty dev on free group: %q", code)
+	}
+	if p := m.st.Picked["2"]; p == nil || p.Dev != "" {
+		t.Fatalf("empty-dev pick not recorded: %#v", m.st.Picked["2"])
+	}
+	if _, code, _ := m.Pick("2", "pad-B"); code != "" {
+		t.Fatalf("real tablet should take over empty claim: %q", code)
+	}
+}
+
+func TestSaveLimitReportsDropped(t *testing.T) {
+	m, _ := NewManager(&memPersister{})
+	m.Start(true)
+	var last SaveResult
+	for i := 0; i < SaveLimit+1; i++ {
+		res, code, err := m.SaveSnapshot("task3", "1", Save{Time: "10:00"})
+		if err != nil || code != "" {
+			t.Fatalf("save %d: %s %v", i, code, err)
+		}
+		last = res
+	}
+	if last.Count != SaveLimit || last.Limit != SaveLimit || !last.Dropped || last.DroppedTotal != 1 {
+		t.Fatalf("limit result: %+v", last)
+	}
+	if got := len(m.st.Saves["task3#1"]); got != SaveLimit {
+		t.Fatalf("kept %d saves", got)
+	}
+	if got := m.st.SaveDropped["task3#1"]; got != 1 {
+		t.Fatalf("dropped counter = %d", got)
+	}
+}
+
+func TestStartClearsFinished(t *testing.T) {
+	m, _ := NewManager(&memPersister{})
+	m.Start(true)
+	m.FinishReset()
+	if !m.st.Finished {
+		t.Fatal("finish did not set finished")
+	}
+	if _, err := m.Start(true); err != nil {
+		t.Fatal(err)
+	}
+	st := m.State()
+	if st.Finished {
+		t.Fatalf("Start did not clear finished: %+v", st)
+	}
+	if !st.Started || !st.Paused || st.Accepting {
+		t.Fatalf("new lesson controls: %+v", st)
+	}
+}
+
+func TestBeginFinishRejectsLaterSubmits(t *testing.T) {
+	m, _ := NewManager(&memPersister{})
+	m.Start(true)
+	v := "task1"
+	m.SetView(&v)
+	m.Pause(false)
+	m.Submit(Submission{Group: "1", Task: "task1", Answer: map[string]any{}})
+	if err := m.BeginFinish(); err != nil {
+		t.Fatal(err)
+	}
+	if _, code, _ := m.Submit(Submission{Group: "2", Task: "task1", Answer: map[string]any{}}); code != "not_started" {
+		t.Fatalf("submit after BeginFinish = %q, want not_started", code)
+	}
+	if got := len(m.State().Submissions); got != 1 {
+		t.Fatalf("BeginFinish must keep the snapshot, got %d submissions", got)
 	}
 }

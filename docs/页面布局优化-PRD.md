@@ -46,10 +46,11 @@
 
 ### F-3（P0）学生端提交按钮：提交前绿色，提交后变色
 
-范围：仅辨光（task1）——`student.html` 外层提交按钮（`data-task="task1"`）与 `task1.html` 第 4 页页内 `#submitTaskBtn`，两处行为一致，提交前 `--ok` 绿色、提交后 `--accent` 浅蓝 + disabled，文字保持「提交任务」。
+范围：仅辨光（task1）——`student.html` 外层提交按钮（`data-task="task1"`）；提交前 `--ok` 绿色、提交后 `--accent` 浅蓝 + disabled，文字保持「提交任务」。~~`task1.html` 第 4 页页内 `#submitTaskBtn` 与外层「两处行为一致」~~——**页内提交按钮已按 2026-12-14 口径移除**，辨光提交只走外层按钮（见《页面调整方案》F-9 现版）。
 
 - **裁定：颜色取值（task1）**——提交前底色为绿色：沿用 `style.css` 的 `--ok`（`linear-gradient(180deg,#34d399,#12a35f)`），文字用现有 `.btn.sent` 的深色 `#04220f`；提交后底色变为 `--accent`（`#8ab4ff` 浅蓝）并保持 disabled。理由：docx 只要求「提交后改变颜色」，`--ok`/`--accent` 是现有设计变量，不新增色值；绿色 = 可提交、浅蓝 = 已提交。提交后文字保持「提交任务」，不新增文案。
-- **事实说明**——造光（task3）与溯光（task4）学生端 `.task-actions` 按 `style.css` 既有规则 `#task3 .task-actions,#task4 .task-actions{display:none !important;}` 整体隐藏，学生在平板上看不到也点不到提交入口（只观察、不在平板上提交），docx 条 2 对这两个任务不适用。T8 产品验收曾把范围扩展到造光（task3）外层提交按钮（`data-task="task3"`），独立验证发现该按钮对学生不可见不可点，故回退：docx 条 2 仅适用于辨光（task1），F-3 范围恢复为仅 task1 两处按钮。
+- **裁定：防交空卷（2026-12-14）**——外层按钮在辨光分类有内容（`picks`/`classes` 任一非空）时才发起提交；分类为空时点击只给提示、不产生 `POST /api/submit`。
+- **事实说明（2026-12-14 修订）**——学生端 `.task-actions` 隐藏规则现为仅溯光（task4）一条：`#task4 .task-actions{display:none !important;}`。造光（task3）按钮区已改为可见可用（FIX-W，2026-12-14），学生可在平板上保存/提交（保存上限 20 次，超限丢最早并提示）。~~本条原表述「造光（task3）与溯光（task4）学生端 `.task-actions` 按 `#task3 .task-actions,#task4 .task-actions{display:none !important;}` 整体隐藏」~~ 已作废。下文 T8 回退叙事（「task3 外层提交按钮对学生不可见不可点，故回退」）按当时（改前）情况保留作历史记录，不再描述现行行为。
 
 ### F-4（P1）思考页灯泡：移到教师端标题行，与上一页同位
 

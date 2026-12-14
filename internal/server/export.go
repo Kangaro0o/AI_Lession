@@ -22,9 +22,16 @@ func (s *Server) handleFinish(w http.ResponseWriter, r *http.Request) {
 		s.bad(w, r, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
+	// Only one finish may run.  Concurrent/double-clicked requests either wait
+	// and receive the same result, or (if the first one failed) run normally.
+	s.finishMu.Lock()
+	defer s.finishMu.Unlock()
+	if s.finishDone && s.mgr.View().Finished {
+		s.writeJSON(w, r, http.StatusOK, s.finishResult)
+		return
+	}
 	payload, ok := readJSON(w, r)
 	if !ok {
-		s.bad(w, r, http.StatusBadRequest, "bad json")
 		return
 	}
 	school := strings.TrimSpace(asString(payload["school"]))
@@ -36,8 +43,18 @@ func (s *Server) handleFinish(w http.ResponseWriter, r *http.Request) {
 	}
 	outdir = expandUser(outdir)
 
+	// Close the classroom before taking the export snapshot.  Submits already
+	// inside the manager lock finish first and are included; later ones get
+	// not_started instead of being acknowledged and then wiped.
+	if err := s.mgr.BeginFinish(); err != nil {
+		s.persistError(w, r, err)
+		return
+	}
 	ci := state.ClassInfo{School: school, ClassName: className, Teacher: teacher}
-	s.mgr.SetClassInfo(ci)
+	if err := s.mgr.SetClassInfo(ci); err != nil {
+		s.persistError(w, r, err)
+		return
+	}
 	st := s.mgr.State()
 	title := "光源"
 	stamp := time.Now().Format("20060102-1504")
@@ -57,30 +74,65 @@ func (s *Server) handleFinish(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, r, http.StatusOK, map[string]any{"ok": false, "error": "bad dir"})
 		return
 	}
-	target = uniqueDir(target)
-	copied, err := s.writeExport(target, st)
+	if err := os.MkdirAll(outdir, 0o755); err != nil {
+		s.writeJSON(w, r, http.StatusOK, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	target, err := claimUniqueDir(target)
 	if err != nil {
 		s.writeJSON(w, r, http.StatusOK, map[string]any{"ok": false, "error": err.Error()})
 		return
+	}
+	copied, err := s.writeExport(target, st)
+	if err != nil {
+		_ = os.RemoveAll(target)
+		s.writeJSON(w, r, http.StatusOK, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+
+	// Stop phones and remove both the live frame and the working photos only
+	// after the export succeeded.
+	s.cst.SetAsk("stop")
+	_ = s.cst.Clear()
+
+	if err := s.mgr.FinishReset(); err != nil {
+		s.persistError(w, r, err)
+		return
+	}
+	if !within(target, s.cfg.PhotosDir) {
+		clearDir(s.cfg.PhotosDir)
 	}
 
 	s.mu.Lock()
 	s.lastExportDir = target
 	s.mu.Unlock()
 
-	// The photos have been copied into the export; clear the working copy.
-	if !within(target, s.cfg.PhotosDir) {
-		clearDir(s.cfg.PhotosDir)
-	}
-	_ = s.cst.Clear()
-
-	s.mgr.FinishReset()
-	s.writeJSON(w, r, http.StatusOK, map[string]any{
+	res := map[string]any{
 		"ok": true, "dir": target, "photos": copied, "count": len(st.Submissions),
-	})
+	}
+	s.finishResult = res
+	s.finishDone = true
+	s.writeJSON(w, r, http.StatusOK, res)
 	if s.cfg.OnFinish != nil {
 		s.cfg.OnFinish(target)
 	}
+}
+
+// claimUniqueDir atomically creates the export directory (Mkdir fails with
+// EEXIST), so concurrent finishes cannot pick the same name.
+func claimUniqueDir(base string) (string, error) {
+	for i := 0; i < 1000; i++ {
+		cand := base
+		if i > 0 {
+			cand = fmt.Sprintf("%s-%d", base, i+1)
+		}
+		if err := os.Mkdir(cand, 0o755); err == nil {
+			return cand, nil
+		} else if !os.IsExist(err) {
+			return "", err
+		}
+	}
+	return "", fmt.Errorf("too many export directories")
 }
 
 func (s *Server) writeExport(target string, st state.State) (int, error) {
@@ -102,9 +154,9 @@ func (s *Server) writeExport(target string, st state.State) (int, error) {
 
 	lines := []string{
 		"课题：光源",
-		"学校：" + orUnset(st.ClassInfo.School),
-		"班级：" + orUnset(st.ClassInfo.ClassName),
-		"上课教师：" + orUnset(st.ClassInfo.Teacher),
+		"学校：" + cleanText(orUnset(st.ClassInfo.School)),
+		"班级：" + cleanText(orUnset(st.ClassInfo.ClassName)),
+		"上课教师：" + cleanText(orUnset(st.ClassInfo.Teacher)),
 		"结束时间：" + time.Now().Format("2006-01-02 15:04"),
 		"",
 	}
@@ -131,6 +183,7 @@ func (s *Server) writeExport(target string, st state.State) (int, error) {
 		for _, key := range keys {
 			it := round[key]
 			yes := ""
+			summary := ""
 			if ans, ok := it.Answer.(map[string]any); ok {
 				if arr, ok := ans["yes"].([]any); ok {
 					parts := make([]string, 0, len(arr))
@@ -139,9 +192,14 @@ func (s *Server) writeExport(target string, st state.State) (int, error) {
 					}
 					yes = strings.Join(parts, "、")
 				}
+				summary = task1Summary(ans)
 			}
-			lines = append(lines, fmt.Sprintf("第 %s 组   %s   %s   %s",
-				it.Group, TaskLabel(it.Task), it.Time, yes))
+			line := fmt.Sprintf("第 %s 组   %s   %s   %s",
+				cleanText(it.Group), TaskLabel(it.Task), cleanText(it.Time), cleanText(yes))
+			if summary != "" {
+				line += "   " + cleanText(summary)
+			}
+			lines = append(lines, line)
 		}
 	}
 	txt := strings.Join(lines, "\n")
@@ -170,9 +228,18 @@ func (s *Server) handleExportZip(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 	if target == "" || !isDir(target) {
 		st := s.mgr.State()
-		base := filepath.Join(s.cfg.DataDir, "exports", "export-"+time.Now().Format("20060102-150405"))
-		base = uniqueDir(base)
+		exportsDir := filepath.Join(s.cfg.DataDir, "exports")
+		if err := os.MkdirAll(exportsDir, 0o755); err != nil {
+			s.writeJSON(w, r, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		base, err := claimUniqueDir(filepath.Join(exportsDir, "export-"+time.Now().Format("20060102-150405")))
+		if err != nil {
+			s.writeJSON(w, r, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
 		if _, err := s.writeExport(base, st); err != nil {
+			_ = os.RemoveAll(base)
 			s.writeJSON(w, r, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
 			return
 		}
@@ -182,16 +249,52 @@ func (s *Server) handleExportZip(w http.ResponseWriter, r *http.Request) {
 		s.mu.Unlock()
 	}
 	name := filepath.Base(target)
+
+	// Build the complete ZIP in a temp file first: if anything fails we can
+	// still answer with a real JSON error instead of a truncated attachment,
+	// and Content-Length lets clients detect a broken download.
+	if err := os.MkdirAll(s.cfg.DataDir, 0o755); err != nil {
+		s.writeJSON(w, r, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	tmp, err := os.CreateTemp(s.cfg.DataDir, "export-*.zip")
+	if err != nil {
+		s.writeJSON(w, r, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	tmpPath := tmp.Name()
+	defer os.Remove(tmpPath)
+	if err := writeZipFile(tmp, target, name); err != nil {
+		_ = tmp.Close()
+		s.writeJSON(w, r, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	if _, err := tmp.Seek(0, io.SeekStart); err != nil {
+		_ = tmp.Close()
+		s.writeJSON(w, r, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	st, err := tmp.Stat()
+	if err != nil {
+		_ = tmp.Close()
+		s.writeJSON(w, r, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	finish := s.beginDownload()
+	defer finish()
+
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition",
 		`attachment; filename="classroom-export.zip"; filename*=UTF-8''`+url.PathEscape(name)+`.zip`)
 	w.Header().Set("Cache-Control", "no-store")
-	if r.Method == http.MethodHead {
-		w.WriteHeader(http.StatusOK)
-		return
-	}
-	zw := zip.NewWriter(w)
-	defer zw.Close()
+	http.ServeContent(w, r, name+".zip", st.ModTime(), tmp)
+	_ = tmp.Close()
+}
+
+// writeZipFile writes a complete archive and reports Close errors (the
+// central directory is only flushed there).
+func writeZipFile(dst io.Writer, target, name string) error {
+	zw := zip.NewWriter(dst)
 	root := filepath.Clean(target)
 	err := filepath.Walk(root, func(p string, info os.FileInfo, err error) error {
 		if err != nil {
@@ -229,9 +332,10 @@ func (s *Server) handleExportZip(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		// Headers are already sent; the download simply ends early.
-		return
+		_ = zw.Close()
+		return err
 	}
+	return zw.Close()
 }
 
 // referencedPhotos collects the screenshots that are still reachable from
@@ -340,11 +444,11 @@ func cloneRound(in map[string]*state.Submission) map[string]*state.Submission {
 	return out
 }
 
+// TaskLabel uses the numbering shown in the classroom UI, not the internal
+// file names: task1 is the 辨光 page labelled 任务二.
 func TaskLabel(t string) string {
 	switch t {
-	case "task1":
-		return "任务一"
-	case "task2":
+	case "task1", "task2":
 		return "任务二"
 	case "task3":
 		return "任务三"
@@ -352,6 +456,86 @@ func TaskLabel(t string) string {
 		return "任务四"
 	}
 	return t
+}
+
+// cleanText keeps one record on one physical line.  Student-controlled time
+// and answer text must not be able to forge extra "第 N 组" lines in the txt.
+func cleanText(s string) string {
+	s = strings.ReplaceAll(s, "\r\n", " ")
+	s = strings.Map(func(r rune) rune {
+		if r == '\n' || r == '\r' || r == '\t' || r < 32 || r == 127 || r == '\u2028' || r == '\u2029' {
+			return ' '
+		}
+		return r
+	}, s)
+	return strings.TrimSpace(s)
+}
+
+// task1Names maps the 辨光 courseware's ids to the labels teachers know.
+var task1Names = map[string]string{
+	"sun": "太阳", "torch": "点亮的手电筒", "candle": "未点燃的蜡烛",
+	"lamp": "开着的台灯", "bug": "萤火虫", "moon": "月亮",
+	"mirror": "镜子", "glass": "玻璃",
+	"lightning": "闪电", "bonfire": "篝火", "volcano": "火山",
+}
+
+// task1Summary renders the current 辨光 answer shape (picks/classes) as a
+// readable column.  Older answers that only had a yes array yield "".
+func task1Summary(ans map[string]any) string {
+	var parts []string
+	if picks, ok := ans["picks"].(map[string]any); ok {
+		yes, no := []string{}, []string{}
+		for id, raw := range picks {
+			if raw == nil {
+				continue
+			}
+			name := task1Names[id]
+			if name == "" {
+				name = id
+			}
+			switch asString(raw) {
+			case "光源":
+				yes = append(yes, name)
+			case "不是光源":
+				no = append(no, name)
+			}
+		}
+		sort.Strings(yes)
+		sort.Strings(no)
+		if len(yes) > 0 {
+			parts = append(parts, "是光源："+strings.Join(yes, "、"))
+		}
+		if len(no) > 0 {
+			parts = append(parts, "不是光源："+strings.Join(no, "、"))
+		}
+	}
+	if classes, ok := ans["classes"].(map[string]any); ok {
+		nat, man := []string{}, []string{}
+		for id, raw := range classes {
+			if raw == nil {
+				continue
+			}
+			name := task1Names[id]
+			if name == "" {
+				name = id
+			}
+			switch asString(raw) {
+			case "自然光源":
+				nat = append(nat, name)
+			case "人造光源":
+				man = append(man, name)
+			}
+		}
+		sort.Strings(nat)
+		sort.Strings(man)
+		if len(nat) > 0 {
+			parts = append(parts, "自然光源："+strings.Join(nat, "、"))
+		}
+		if len(man) > 0 {
+			parts = append(parts, "人造光源："+strings.Join(man, "、"))
+		}
+	}
+	return strings.Join(parts, "；")
 }
 
 func roundOrder(s string) int {
@@ -413,25 +597,7 @@ func within(child, parent string) bool {
 	return c == p || strings.HasPrefix(c, p+string(os.PathSeparator))
 }
 
-func uniqueDir(p string) string {
-	if !isDir(p) && !fileExistsPath(p) {
-		return p
-	}
-	for i := 2; i < 1000; i++ {
-		cand := fmt.Sprintf("%s-%d", p, i)
-		if !fileExistsPath(cand) {
-			return cand
-		}
-	}
-	return p
-}
-
 func isDir(p string) bool {
 	st, err := os.Stat(p)
 	return err == nil && st.IsDir()
-}
-
-func fileExistsPath(p string) bool {
-	_, err := os.Stat(p)
-	return err == nil
 }

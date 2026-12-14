@@ -71,15 +71,38 @@ func SaveDataURLNamed(dir, baseDir, base, data string) (relPath, absPath string,
 	}
 	base = sanitize(base)
 	absPath = filepath.Join(dir, base+ext)
+	// Write to a temporary file in the same directory and rename it into
+	// place.  A failed write therefore never deletes the previous screenshot;
+	// only a successful replacement removes the old other-extension file.
+	tmp, err := os.CreateTemp(dir, ".upload-*"+ext)
+	if err != nil {
+		return "", "", err
+	}
+	tmpName := tmp.Name()
+	cleanup := func() { _ = os.Remove(tmpName) }
+	if _, err := tmp.Write(raw); err != nil {
+		_ = tmp.Close()
+		cleanup()
+		return "", "", err
+	}
+	if err := tmp.Chmod(0o644); err != nil {
+		_ = tmp.Close()
+		cleanup()
+		return "", "", err
+	}
+	if err := tmp.Close(); err != nil {
+		cleanup()
+		return "", "", err
+	}
+	if err := os.Rename(tmpName, absPath); err != nil {
+		cleanup()
+		return "", "", err
+	}
 	matches, _ := filepath.Glob(filepath.Join(dir, base+".*"))
 	for _, old := range matches {
 		if old != absPath {
 			_ = os.Remove(old)
 		}
-	}
-	if err := os.WriteFile(absPath, raw, 0o644); err != nil {
-		_ = os.Remove(absPath)
-		return "", "", err
 	}
 	if baseDir != "" {
 		if rel, e := filepath.Rel(baseDir, absPath); e == nil {

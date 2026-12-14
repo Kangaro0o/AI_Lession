@@ -10,14 +10,34 @@ import (
 	"github.com/boombuler/barcode/qr"
 )
 
+// DefaultLimit bounds the number of cached QR codes.
+const DefaultLimit = 256
+
 type Cache struct {
-	mu   sync.Mutex
-	text map[string][]byte
+	mu    sync.Mutex
+	text  map[string][]byte
+	order []string
+	limit int
 }
 
-func New() *Cache { return &Cache{text: map[string][]byte{}} }
+func New() *Cache { return NewWithLimit(DefaultLimit) }
 
-// SVG returns the cached SVG for text, generating it on first use.
+func NewWithLimit(limit int) *Cache {
+	if limit <= 0 {
+		limit = DefaultLimit
+	}
+	return &Cache{text: map[string][]byte{}, limit: limit}
+}
+
+// Len reports how many entries are cached (used by tests).
+func (c *Cache) Len() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.text)
+}
+
+// SVG returns the cached SVG for text, generating it on first use.  Entries
+// are evicted in insertion order once the cache reaches its limit.
 func (c *Cache) SVG(text string) ([]byte, error) {
 	c.mu.Lock()
 	if v, ok := c.text[text]; ok {
@@ -31,7 +51,15 @@ func (c *Cache) SVG(text string) ([]byte, error) {
 		return nil, err
 	}
 	c.mu.Lock()
-	c.text[text] = svg
+	if _, exists := c.text[text]; !exists {
+		for len(c.text) >= c.limit && len(c.order) > 0 {
+			old := c.order[0]
+			c.order = c.order[1:]
+			delete(c.text, old)
+		}
+		c.text[text] = svg
+		c.order = append(c.order, text)
+	}
 	c.mu.Unlock()
 	return svg, nil
 }

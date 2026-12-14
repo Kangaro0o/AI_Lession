@@ -111,7 +111,14 @@
 // 辨光：平板上的提示语只在协议第 4 页（给光源分分类）显示，第 1、2、3 页不显示
 (function () {
   function fit(n) { var h = document.getElementById('hint1'); if (h) h.style.display = (n === 4) ? '' : 'none'; }
-  window.addEventListener('message', function (e) { var d = e.data; if (d && d.type === 'task1-page') fit(d.page); });
+  window.addEventListener('message', function (e) {
+    var d = e.data;
+    if (!d || d.type !== 'task1-page') return;
+    var f = document.getElementById('stage1');
+    if (!f || e.source !== f.contentWindow) return;          // 只认辨光 iframe（M-38）
+    if (e.origin && e.origin !== location.origin) return;    // 且必须同源
+    fit(d.page);
+  });
   fit(2);
 })();
 </script>

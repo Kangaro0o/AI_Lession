@@ -49,6 +49,7 @@ func newTestServer(t *testing.T) (*Server, *httptest.Server, string) {
 		Manager:        mgr,
 		DefaultSaveDir: filepath.Join(base, "exports"),
 		AnnotWait:      300 * time.Millisecond,
+		CastAskWait:    100 * time.Millisecond,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -112,6 +113,7 @@ func TestStaticRoutesMIMEAndRange(t *testing.T) {
 		"/":                       "text/html",
 		"/student.html":           "text/html",
 		"/teacher":                "text/html",
+		"/teacher/":               "text/html",
 		"/teacher.html":           "text/html",
 		"/cast":                   "text/html",
 		"/cast.html":              "text/html",
@@ -141,6 +143,19 @@ func TestStaticRoutesMIMEAndRange(t *testing.T) {
 		}
 	}
 
+	// /teacher/ redirects to /teacher so the page's relative assets resolve (M-51).
+	noFollow := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}
+	tr, err := noFollow.Get(ts.URL + "/teacher/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr.Body.Close()
+	if tr.StatusCode != http.StatusPermanentRedirect || tr.Header.Get("Location") != "/teacher" {
+		t.Fatalf("/teacher/: status=%d location=%q", tr.StatusCode, tr.Header.Get("Location"))
+	}
+
 	req, _ := http.NewRequest(http.MethodGet, ts.URL+"/assets/night.mp4", nil)
 	req.Header.Set("Range", "bytes=0-99")
 	resp, err := http.DefaultClient.Do(req)
@@ -161,7 +176,7 @@ func TestStaticRoutesMIMEAndRange(t *testing.T) {
 
 	// Teacher has all six entries; student has the pause overlay markup.
 	for _, probe := range []struct{ path, want string }{
-		{"/teacher", "id=\"homeBtn\""}, {"/teacher", "id=\"introBtn\""},
+		{"/teacher", "id=\"homeBtn\""}, {"/teacher/", "id=\"homeBtn\""}, {"/teacher", "id=\"introBtn\""},
 		{"/teacher", "data-view=\"task1\""}, {"/teacher", "data-view=\"task3\""},
 		{"/teacher", "data-view=\"task4\""}, {"/teacher", "id=\"castBtn\""},
 		{"/student.html", "id=\"pause1\""}, {"/student.html", "id=\"pickGrid\""},
@@ -1111,6 +1126,93 @@ func TestE2ETeacherFifteenStudentsAndCast(t *testing.T) {
 	lr.Body.Close()
 	if lr.StatusCode != 200 || len(lb) != 333 {
 		t.Fatalf("cast latest: %d len=%d", lr.StatusCode, len(lb))
+	}
+}
+
+// M-33: the teacher's cast wall reads count/recent from /api/castInfo and
+// loads each photo from /cast/latest?f=<name>.
+func TestCastInfoPhotoWallCountRecentAndClear(t *testing.T) {
+	_, ts, _ := newTestServer(t)
+
+	info := getJSON(t, ts, "/api/castInfo")
+	if info["count"].(float64) != 0 {
+		t.Fatalf("initial count = %v", info["count"])
+	}
+	recent, ok := info["recent"].([]any)
+	if !ok || recent == nil || len(recent) != 0 {
+		t.Fatalf("initial recent = %#v, want empty array", info["recent"])
+	}
+	// Existing castInfo fields must stay in place.
+	for _, k := range []string{"ok", "online", "seq", "size", "http", "https", "apk"} {
+		if _, exists := info[k]; !exists {
+			t.Fatalf("castInfo lost field %q: %v", k, info)
+		}
+	}
+
+	names := make([]string, 0, 4)
+	for i := 0; i < 2; i++ {
+		up := postJSON(t, ts, "/api/cast", map[string]any{"data": imageDataURL(300 + i)})
+		if up["ok"] != true {
+			t.Fatalf("cast upload %d: %v", i, up)
+		}
+		names = append(names, up["file"].(string))
+	}
+	info = getJSON(t, ts, "/api/castInfo")
+	if got := info["count"].(float64); got != 2 {
+		t.Fatalf("count after 2 uploads = %v, want 2", got)
+	}
+	recent, ok = info["recent"].([]any)
+	if !ok || len(recent) != 2 {
+		t.Fatalf("recent after 2 uploads = %#v", info["recent"])
+	}
+	for i, raw := range recent {
+		name, ok := raw.(string)
+		if !ok || name != names[i] {
+			t.Fatalf("recent[%d] = %#v, want %q", i, raw, names[i])
+		}
+		resp, err := http.Get(ts.URL + "/cast/latest?f=" + url.QueryEscape(name))
+		if err != nil {
+			t.Fatalf("GET recent[%d]: %v", i, err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != 200 || len(body) != 300+i {
+			t.Fatalf("recent[%d] %q: status=%d len=%d", i, name, resp.StatusCode, len(body))
+		}
+	}
+
+	// Only the last three photos are exposed, oldest→newest.
+	for i := 2; i < 4; i++ {
+		up := postJSON(t, ts, "/api/cast", map[string]any{"data": imageDataURL(300 + i)})
+		if up["ok"] != true {
+			t.Fatalf("cast upload %d: %v", i, up)
+		}
+		names = append(names, up["file"].(string))
+	}
+	info = getJSON(t, ts, "/api/castInfo")
+	if got := info["count"].(float64); got != 4 {
+		t.Fatalf("count after 4 uploads = %v, want 4", got)
+	}
+	recent = info["recent"].([]any)
+	if len(recent) != 3 {
+		t.Fatalf("recent after 4 uploads = %#v, want 3 items", recent)
+	}
+	for i, raw := range recent {
+		if want := names[len(names)-3+i]; raw.(string) != want {
+			t.Fatalf("recent[%d] = %v, want %q", i, raw, want)
+		}
+	}
+
+	if got := postJSON(t, ts, "/api/cast/clear", map[string]any{}); got["ok"] != true {
+		t.Fatalf("cast clear: %v", got)
+	}
+	info = getJSON(t, ts, "/api/castInfo")
+	if got := info["count"].(float64); got != 0 {
+		t.Fatalf("count after clear = %v, want 0", got)
+	}
+	recent, ok = info["recent"].([]any)
+	if !ok || recent == nil || len(recent) != 0 {
+		t.Fatalf("recent after clear = %#v, want empty array", info["recent"])
 	}
 }
 

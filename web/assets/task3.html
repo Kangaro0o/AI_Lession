@@ -221,7 +221,7 @@
   }
   .status.hot::before{ background:#E2542B; box-shadow:0 0 0 3px rgba(226,84,43,.16); }
 
-  /* ================= 右上角小灯泡（仅在教师端显示，外观沿用原样） ================= */
+  /* ================= 右上角小灯泡（教师端与学生端都显示，外观沿用原样） ================= */
   #prepBtn{
     position:fixed; right:14px; top:72px; z-index:40;
     width:50px; height:50px; padding:0; border-radius:50%; cursor:pointer;
@@ -389,7 +389,7 @@
   </div>
 </main>
 
-<!-- 教师端专属：小灯泡 + 活动准备及注意事项 -->
+<!-- 活动准备及注意事项：教师端与学生端都可打开 -->
 <button type="button" id="prepBtn" aria-label="活动准备及注意事项" aria-expanded="false" hidden>💡</button>
 <div class="prep-mask" id="prepMask" hidden>
   <section class="prepcard" id="prepCard" role="dialog" aria-modal="true" aria-labelledby="prepTitle">
@@ -406,8 +406,9 @@
   'use strict';
 
   /* ============================================================
-     教师端说明原文：只改这一个变量即可更新弹窗内容。
-     下面四步和警示语沿用原页面文字，未改写、未删减。
+     活动准备说明：教师大屏和学生平板都要能看。
+     只改这一个变量即可更新弹窗内容。
+     第 4 步的观察时长与页面实际发热节奏（HEAT_DELAY = 3 秒）保持一致。
      ============================================================ */
   var teacherNotes = {
     title: '活动准备及注意事项',
@@ -415,19 +416,10 @@
       '准备一根细钢丝，把两根带导线的鳄鱼夹一端分别夹在细钢丝的两头。',
       '把鳄鱼夹立在沙盘中。',
       '组装好电池盒，两根带导线的鳄鱼夹另一端接电池组正极和负极。',
-      '小组观察现象。1分钟后立马把电池盒上的鳄鱼夹取下。完成记录单填写。'
+      '小组观察现象。看到钢丝发红后立马把电池盒上的鳄鱼夹取下。完成记录单填写。'
     ],
     warning: '通电时千万不要触摸钢丝！'
   };
-
-  /* ============================================================
-     教师端判断：
-     - 教师大屏加载 assets/task3.html?role=teacher
-     - 学生平板加载 assets/task3.html?mini=1（不带 role）
-     默认（无 role）按学生端处理，不显示灯泡和说明。
-     ============================================================ */
-  var query = new URLSearchParams(location.search);
-  var IS_TEACHER = query.get('role') === 'teacher' || query.get('teacher') === '1';
 
   var stage = document.getElementById('stage');
   var wiresSvg = document.getElementById('wires');
@@ -513,8 +505,10 @@
   var complete = false;
   var heated = false;          // 钢丝是否已经红热
   var heatTimer = null;        // 完成连接后等待发热的计时器
-  // 红线只要有一小段（约 1 个采样点，2%）被沙盘遮住，就算“埋进沙里”
-  var BURIED_MIN = 0.02;
+  // 只采样导线中段（去掉两端夹头连接处与端点附近），保证夹头一吸上不会被误判成“埋线”。
+  // 中段里约 8%（3 个采样点）被沙盘遮住，且用户确实拖过中段，才算“埋进沙里”。
+  var BURIED_MIN = 0.08;
+  var BURIED_T0 = 0.18, BURIED_T1 = 0.82;
   var HEAT_DELAY = 3000;       // 埋好线后多久开始发红
 
   /* ---------- 基础工具 ---------- */
@@ -740,10 +734,17 @@
   function coverageRatio(conn) {
     var total = 41, inside = 0;
     for (var i = 0; i < total; i++) {
-      var p = wirePointAt(conn, i / (total - 1));
+      // 采样区间取中段，两端夹头连接处与端点不参与判定
+      var t = BURIED_T0 + (BURIED_T1 - BURIED_T0) * (i / (total - 1));
+      var p = wirePointAt(conn, t);
       if (inTrayCover(p.x, p.y)) inside++;
     }
     return inside / total;
+  }
+  /* 只有用户真的拖过红线中段，并且中段确实被沙盘遮住，才算“埋线”。
+     仅把 4 个夹头吸到接线柱/钢丝上不满足这一条。 */
+  function isBuried(conn) {
+    return !!conn.midDragged && coverageRatio(conn) >= BURIED_MIN;
   }
 
   /* ---------- 红色导线：绘制 + 拖动中段埋线 ---------- */
@@ -841,6 +842,7 @@
       startX = conn.mid.x; startY = conn.mid.y;
       downX = e.clientX; downY = e.clientY;
       conn.midMoved = true;
+      conn.midDragged = true;   // 只有用户真的拖过中段，才允许判定“埋线”
       target.style.cursor = 'grabbing';
       try { target.setPointerCapture(e.pointerId); } catch (err) {}
     });
@@ -1069,8 +1071,8 @@
       });
     });
     var steelOnSand = inSand(steel.x, steel.y);
-    // 两条红色导线都要有一段被沙盘遮住
-    var buried = conns.every(function (c) { return coverageRatio(c) >= BURIED_MIN; });
+    // 两条红色导线都要由用户拖动中段并埋进沙盘
+    var buried = conns.every(isBuried);
     return {
       connOK: connOK,
       bothTerminals: bothTerminals,
@@ -1190,6 +1192,7 @@
       // 红线回到两侧绕下去的初始形状
       conn.mid = { x: INIT.mids[i].x, y: INIT.mids[i].y };
       conn.midMoved = true;
+      conn.midDragged = false;
     });
     hasMoved = false;
     complete = false;
@@ -1204,7 +1207,7 @@
       task: 'task3',
       complete: complete,
       heated: heated,
-      buried: [coverageRatio(conns[0]) >= BURIED_MIN, coverageRatio(conns[1]) >= BURIED_MIN],
+      buried: [isBuried(conns[0]), isBuried(conns[1])],
       steelOnSand: inSand(steel.x, steel.y),
       clips: heads.map(function (h) {
         return {
@@ -1233,7 +1236,8 @@
         wires: conns.map(function (c) {
           return {
             mid: c.mid ? { x: round4(c.mid.x), y: round4(c.mid.y) } : null,
-            midMoved: !!c.midMoved
+            midMoved: !!c.midMoved,
+            midDragged: !!c.midDragged
           };
         })
       },
@@ -1241,9 +1245,51 @@
     };
   }
 
+  /* 已提交版（v1）布局：旧页面的器材与当前不同，按能对应的位置尽力还原：
+     wire → 钢丝，boxes[0] → 电池盒，clips.red/black → 两个夹头的位置。
+     只还原位置，不伪造吸附/埋线状态；其余器材回到初始位置。
+     不直接 resetAll，避免把整页连同可还原的位置一起打回初始态。 */
+  function applyLayoutV1(p) {
+    function setPos(target, src) {
+      if (!target || !src) return;
+      var c = clampPos(target, num(src.x, target.x), num(src.y, target.y));
+      target.x = c.x; target.y = c.y;
+    }
+    setPos(tray, INIT.tray);
+    setPos(steel, INIT.steel);
+    setPos(battery, INIT.battery);
+
+    var byId = {};
+    heads.forEach(function (h) { byId[h.el.id] = h; });
+    heads.forEach(function (h) {
+      h.el.classList.remove('snapped', 'rotating');
+      h.snapped = false; h.targetType = null; h.targetKey = null; h.t = null;
+      h.angle = 0; h.x = h.init.x; h.y = h.init.y;
+    });
+
+    setPos(steel, p.wire);
+    if (Array.isArray(p.boxes)) {
+      var box = p.boxes.filter(function (b) { return b && isFinite(b.x) && isFinite(b.y); })[0];
+      if (box) setPos(battery, box);
+    }
+    if (p.clips) {
+      if (p.clips.red) setPos(byId['clip-a2'], p.clips.red);     // 旧页面的红夹 → 电池盒左端夹线
+      if (p.clips.black) setPos(byId['clip-b1'], p.clips.black); // 旧页面的黑夹 → 电池盒右端夹线
+    }
+
+    conns.forEach(function (c) { c.mid = null; c.midMoved = false; c.midDragged = false; });
+    measure();
+    followSnapped();
+    heated = false;
+    hasMoved = true;
+    render();
+  }
+
   function applyLayout(l) {
-    // 兼容 v3 旧数据；v2 及更早直接回到初始态
-    if (!l || typeof l !== 'object' || (l.v !== 3 && l.v !== 4) || !l.pieces) { resetAll(); return; }
+    // v1 是已提交版旧造光页的格式；v3/v4 是当前交互，v2 及更早/未知格式回到初始态
+    if (!l || typeof l !== 'object' || !l.pieces) { resetAll(); return; }
+    if (l.v === 1) { applyLayoutV1(l.pieces); return; }
+    if (l.v !== 3 && l.v !== 4) { resetAll(); return; }
     var p = l.pieces;
 
     function setPiece(target, src) {
@@ -1276,12 +1322,14 @@
     }
 
     // 红线中段：有记录就还原；没有记录就恢复成自动下垂
-    conns.forEach(function (c) { c.mid = null; c.midMoved = false; });
+    conns.forEach(function (c) { c.mid = null; c.midMoved = false; c.midDragged = false; });
     if (Array.isArray(p.wires)) {
       p.wires.forEach(function (w, i) {
         var c = conns[i];
         if (!c || !w) return;
         c.midMoved = !!w.midMoved;
+        // 只有明确记录“拖过中段”的布局才恢复埋线资格；旧 v4 数据没有该字段时按未拖处理
+        c.midDragged = typeof w.midDragged === 'boolean' ? w.midDragged : false;
         if (w.mid && typeof w.mid.x === 'number' && typeof w.mid.y === 'number') {
           c.mid = { x: clamp(w.mid.x, 0.02, 0.98), y: clamp(w.mid.y, 0.02, 0.98) };
         }
@@ -1440,7 +1488,6 @@
   }
 
   function setPrep(open) {
-    if (!IS_TEACHER) return;
     prepMask.hidden = !open;
     prepBtn.classList.toggle('on', open);
     prepBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -1451,27 +1498,22 @@
     }
   }
 
-  if (IS_TEACHER) {
-    renderTeacherNotes();
-    prepBtn.hidden = false;
+  // 教师大屏（?role=teacher）和学生平板（?mini=1）都显示活动准备灯泡
+  renderTeacherNotes();
+  prepBtn.hidden = false;
 
-    prepBtn.addEventListener('click', function (e) {
-      e.stopPropagation();
-      setPrep(prepMask.hidden);
-    });
-    prepClose.addEventListener('click', function () { setPrep(false); });
-    // 点击遮罩关闭；点击卡片内部不关闭
-    prepMask.addEventListener('click', function (e) {
-      if (e.target === prepMask) setPrep(false);
-    });
-    document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && !prepMask.hidden) setPrep(false);
-    });
-  } else {
-    // 学生端彻底不显示灯泡和说明入口
-    prepBtn.hidden = true;
-    prepMask.hidden = true;
-  }
+  prepBtn.addEventListener('click', function (e) {
+    e.stopPropagation();
+    setPrep(prepMask.hidden);
+  });
+  prepClose.addEventListener('click', function () { setPrep(false); });
+  // 点击遮罩关闭；点击卡片内部不关闭
+  prepMask.addEventListener('click', function (e) {
+    if (e.target === prepMask) setPrep(false);
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && !prepMask.hidden) setPrep(false);
+  });
 
   /* ---------- 启动 ---------- */
   pieces.forEach(bindDrag);
@@ -1510,14 +1552,40 @@
     render();
   });
 
-  window.__APP__ = {
-    ready: true,
+  var appApi = {
+    // 先置 false，等器材图片全部加载/失败后再放开，避免过早提交的截图缺器材
+    ready: false,
     snapshot: snapshot,
     getAnswer: getAnswer,
     getLayout: getLayout,
     applyLayout: applyLayout,
     reset: resetAll
   };
+  window.__APP__ = appApi;
+
+  // 器材图（沙盘/电池盒/钢丝/夹头等）全部有结果（成功或失败）后才算就绪；
+  // 8 秒兜底，图片一直挂着也不会把学生端永远卡在“课件加载中”。
+  (function waitAssets() {
+    var imgs = Array.prototype.slice.call(stage.querySelectorAll('img'));
+    var pending = 0, done = false;
+    function settle() {
+      if (done) return;
+      done = true;
+      appApi.ready = true;
+    }
+    var timer = setTimeout(settle, 8000);
+    function oneSettled() {
+      pending--;
+      if (pending <= 0) { clearTimeout(timer); settle(); }
+    }
+    imgs.forEach(function (img) {
+      if (img.complete) return;   // 已加载或已失败，不再等
+      pending++;
+      img.addEventListener('load', oneSettled);
+      img.addEventListener('error', oneSettled);
+    });
+    if (pending === 0) { clearTimeout(timer); settle(); }
+  })();
 })();
 </script>
 </body>

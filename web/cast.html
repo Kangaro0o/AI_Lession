@@ -160,6 +160,7 @@
   var cv = document.createElement('canvas');     // 抓帧用，不用显示出来
   var status = $('status'), badge = $('badge');
   var stream = null, timer = null, sending = false;
+  var starting = false, sendingAt = 0, grabTimer = null;
   var dir = 0, facing = 'environment';
   var sent = 0, bytes = 0, fail = 0, t0 = 0;
   var MIN_GAP = 40;                 // 最快约 25 帧/秒，别把手机 CPU 跑满
@@ -174,7 +175,8 @@
   /* ---------- 用 http 打开时，浏览器不给摄像头：退回“拍一张传一张” ---------- */
   if (!CAN) {
     $('liveBtns').style.display = 'none';
-    $('photoBox').style.display = '';
+    // 必须写成 block：样式表里 #photoBox{display:none}，置空字符串仍会被它压住（M-23）
+    $('photoBox').style.display = 'block';
     $('sub').textContent = '这个地址下浏览器不给用摄像头（http 打开时都会这样），可以用下面的办法拍照上传。';
     $('warnHttp').innerHTML = '想<b>实况投屏</b>的话，两种办法：<br>' +
       '① 装「课堂投屏手机」App（推荐）：<a href="/cast.apk" style="color:#9CC0FF;font-weight:700">点这里下载（安卓）</a>，装好后点开就能投<br>' +
@@ -192,12 +194,15 @@
   }
 
   function start() {
+    if (starting || stream) return;            // 启动中/已启动都不重复申请摄像头（M-09/M-48）
+    starting = true;
     say('正在打开摄像头…');
     navigator.mediaDevices.getUserMedia(mediaOpts()).then(function (s) {
       stream = s;
       video.srcObject = s;
       return video.play();
     }).then(function () {
+      starting = false;
       $('liveBox').classList.add('show');
       $('moreBtns').style.display = '';
       $('btnStart').disabled = true;
@@ -205,10 +210,27 @@
       sent = 0; bytes = 0; fail = 0; t0 = Date.now();
       setBadge('正在投屏', true);
       say('正在投屏…画面已经送到教室大屏');
-      clearInterval(timer); timer = null;
+      clearInterval(timer);
+      // 看门狗：发送卡住超过 5 秒就解锁，抓帧循环自己接着跑（M-47）
+      timer = setInterval(function () {
+        if (!stream) return;
+        if (sending && Date.now() - sendingAt > 5000) sending = false;
+        if (!sending && !grabTimer) tick();
+      }, 1000);
       lastAt = 0; costSum = 0; costN = 0;
       tick();                                   // 上一帧发完立刻抓下一帧，不白等
     }).catch(function (e) {
+      // play() 失败时已拿到的摄像头流必须停掉，否则相机灯一直亮（M-32）
+      starting = false;
+      if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
+      video.srcObject = null;
+      clearInterval(timer); timer = null;
+      if (grabTimer) { clearTimeout(grabTimer); grabTimer = null; }
+      sending = false;
+      $('liveBox').classList.remove('show');
+      $('moreBtns').style.display = 'none';
+      $('btnStart').disabled = false;
+      $('btnStop').disabled = true;
       var n = (e && e.name) || '';
       say(n === 'NotAllowedError' ? '摄像头权限被拒绝了：请在浏览器地址栏里允许“相机”，再点开始投屏'
         : n === 'NotFoundError' ? '没找到摄像头'
@@ -218,7 +240,10 @@
   }
 
   function stop(msg) {
+    starting = false;
     clearInterval(timer); timer = null;
+    if (grabTimer) { clearTimeout(grabTimer); grabTimer = null; }
+    sending = false;
     if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
     video.srcObject = null;
     $('liveBox').classList.remove('show');
@@ -230,9 +255,9 @@
   }
 
   function tick() {                     // 抓帧节奏：上一帧发完就抓下一帧，延时更低
-    if (!stream) return;
+    if (!stream || grabTimer) return;
     var wait = Math.max(0, MIN_GAP - (Date.now() - lastAt));
-    setTimeout(grab, wait);
+    grabTimer = setTimeout(grab, wait);
   }
 
   function adapt(ms) {                  // 网速慢就自动降一点，保证流畅
@@ -244,7 +269,14 @@
   }
 
   function grab() {
-    if (!stream || sending || !video.videoWidth) return;
+    grabTimer = null;
+    if (!stream) return;
+    if (sending) {
+      // 卡住超时就解锁并继续，不再让循环永久停住（M-47）
+      if (Date.now() - sendingAt > 5000) sending = false;
+      else { tick(); return; }
+    }
+    if (!video.videoWidth) { tick(); return; }   // 元数据还没就绪：稍后再抓，不退出
     var tF = Date.now();
     lastAt = tF;
     var vw = video.videoWidth, vh = video.videoHeight;
@@ -258,6 +290,7 @@
     ctx.drawImage(video, -w / 2, -h / 2, w, h);
     ctx.restore();
     sending = true;
+    sendingAt = Date.now();
     cv.toBlob(function (b) {
       if (!b) { sending = false; tick(); return; }
       bytes += b.size;
@@ -289,7 +322,7 @@
   var askN = 0, askTimer = null;
 
   function setOnline(on) {
-    if (stream) return;                       // 投屏中就不动状态文字
+    if (stream || starting) return;           // 投屏中/启动中都不回写状态文字（M-48）
     setBadge(on ? '已连上教室电脑' : '没连上教室电脑', false);
     say(on ? '已连上教室电脑 —— 老师在大屏点「📱 实时投屏」，这里会自动开始'
            : '还没连上教室电脑，检查手机和一体机是不是同一个 Wi-Fi', !on);
@@ -302,13 +335,14 @@
       .then(function (res) {
         if (!res) return;
         if (typeof res.n === 'number') askN = res.n;
-        if (res.action === 'start' && !stream) {
+        if (res.action === 'start' && !stream && !starting) {
           say('老师开始投屏了，正在打开摄像头…');
           start();
         } else if (res.action === 'stop' && stream) {
           stop('老师已经停止投屏');
+        } else {
+          setOnline(true);
         }
-        setOnline(true);
       })
       .catch(function () { setOnline(false); })
       .then(function () { askTimer = setTimeout(askLoop, 500); });
@@ -321,8 +355,10 @@
     $('btnRot').textContent = '↻ 方向（' + ['竖着', '横过来', '倒过来', '再转一次'][dir] + '）';
   });
   $('btnFlip').addEventListener('click', function () {
+    if (starting) return;
     facing = (facing === 'environment') ? 'user' : 'environment';
     if (stream) {
+      starting = true;
       stream.getTracks().forEach(function (t) { t.stop(); });
       stream = null; video.srcObject = null;
       navigator.mediaDevices.getUserMedia(mediaOpts()).then(function (s) {
@@ -330,9 +366,18 @@
       }).then(function () {
         // 切换摄像头期间原来的抓帧循环可能已经退出；重新启动它，
         // 否则画面会停在切摄像头之前（原实现的一个时序缺陷）。
+        starting = false;
         lastAt = 0;
         tick();
-      }).catch(function () { say('这个摄像头打不开', true); });
+      }).catch(function () {
+        starting = false;
+        if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
+        video.srcObject = null;
+        $('btnStart').disabled = false;
+        $('btnStop').disabled = true;
+        setBadge('未开始', false);
+        say('这个摄像头打不开', true);
+      });
     }
   });
   // 手机切到后台/锁屏就停下，省电也不占着摄像头

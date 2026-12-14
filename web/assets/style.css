@@ -637,6 +637,7 @@ body.home .home-page{display:flex;}
 .cast-qr{width:220px;height:220px;background:#fff;border-radius:18px;padding:12px;image-rendering:pixelated;}
 .cast-url{font-size:18px;color:var(--sub);text-align:center;line-height:1.6;}
 .cast-url b{color:var(--accent);font-size:19px;}
+.cast-apk-link{color:var(--accent);font-weight:700;text-decoration:underline;}
 .cast-count{font-size:18px;font-weight:600;color:#8ee6b0;}
 .cast-steps{
   flex:1;min-width:0;font-size:18px;line-height:2;color:var(--sub);text-align:left;
@@ -833,6 +834,11 @@ body.home .home-page{display:flex;}
 }
 .shot-cell b{display:block;font-size:18px;font-weight:600;color:var(--ink);margin-bottom:9px;}
 .shot-cell img{width:100%;border-radius:12px;display:block;}
+.shot-na{
+  display:flex;align-items:center;justify-content:center;min-height:180px;
+  border:1px dashed var(--line-strong);border-radius:12px;
+  font-size:18px;font-weight:600;color:var(--muted);
+}
 
 /* 课后保存的作业条 */
 .saves-bar{
@@ -970,7 +976,7 @@ body.hide-ans .ans{display:none;}
   .t-head .t-live{display:none;}
   .t-tab{font-size:16px;padding:0 10px;}
   .t-body{padding:92px 14px 88px;}
-  .t1stage{height:calc(100vh - 248px);}
+  .t1stage{height:calc(100vh - 254px);}
   .kick-all{font-size:16px;padding:0 14px;}
 }
 @media (max-width:900px){
@@ -1017,9 +1023,7 @@ body.hide-ans .ans{display:none;}
   .home-mid{gap:16px;}
 }
 
-/* 造光：活动指导页，学生看要求动手做实验，不在平板上提交；
-   溯光：同样只观察，不提供提交入口 */
-#task3 .task-actions,
+/* 造光：保留「保存一次」入口（M-58）；溯光只观察，不提供提交入口 */
 #task4 .task-actions{display:none !important;}
 
 /* 尊重系统减少动态效果偏好；加载 spinner 属于功能性动画，保留 */

@@ -16,7 +16,9 @@
     strokes: [],
     cur: null,
     castTimer: null,
+    castWasOnline: false,   // 本次打开投屏层期间手机连接过，用于显示“已断开”提示
     t1Page: 1,       // 辨光 iframe 当前协议页号（1–4），标题行灯泡据此切换行为
+    lastTask: null,  // 最近一次进入的任务；课堂开始后回首页，用它把大屏带回课堂
     autoUrl: '',     // 服务端自动选出的学生地址
     qrCands: [],     // /api/info 返回的全部候选局域网地址
     qrPort: 8100,
@@ -47,12 +49,13 @@
     var f = frameOf(task);
     if (!f) return null;
     if (!f.getAttribute('src') || f.getAttribute('src') === 'about:blank') {
+      // 只挂一次 load 监听器：反复切任务时不能累积（M-41）
+      var ld = $('#load' + task.slice(4));
+      f.addEventListener('load', function () {
+        if (ld) ld.classList.add('hide');
+      }, { once: true });
       // 任务三：教师大屏要显示右上角的“活动准备及注意事项”灯泡
       f.src = 'assets/' + task + '.html' + (task === 'task3' ? '?role=teacher' : '');
-      f.addEventListener('load', function () {
-        var ld = $('#load' + task.slice(4));
-        if (ld) ld.classList.add('hide');
-      });
     }
     return f;
   }
@@ -79,7 +82,13 @@
 
   function showTask(task) {
     if (TASKS.indexOf(task) < 0) return;
+    // 重复点当前任务页签：iframe 已经在这个任务上，就以 iframe 实际页为准，
+    // 不再把 t1Page 复位、不摘掉徽标/灯泡，也不重复上报 view（M-25）。
+    var f0 = frameOf(task);
+    var loaded0 = !!(f0 && f0.getAttribute('src') && f0.getAttribute('src') !== 'about:blank');
+    if (S.view === task && loaded0) { markTab(task); return; }
     S.view = task;
+    S.lastTask = task;   // 回首页后「返回课堂」按它恢复
     // 离开辨光时收起概念卡，避免跨任务残留
     if (task !== 'task1') hideConcept();
     // 辨光：进入时默认在第 1 页（教师演示），顶部的「已提交 N 组」到第 2 页（学生分类）才显示；
@@ -220,9 +229,18 @@
     hideConcept();
     clearPicked();
     document.body.classList.add('home');
+    // 回首页时真正卸载任务 iframe，别让隐藏的 3D/计时器继续空跑（M-40）
     TASKS.forEach(function (t) {
       var sec = secOf(t);
       if (sec) sec.classList.remove('on');
+      var f = frameOf(t);
+      if (f && f.getAttribute('src') && f.getAttribute('src') !== 'about:blank') {
+        f.setAttribute('src', 'about:blank');
+        var ld = $('#load' + t.slice(4));
+        if (ld) ld.classList.remove('hide');
+      }
+      var b = $('#ansBanner' + t.slice(4));
+      if (b) b.classList.remove('show');
     });
     unloadIntro();
     if ($('#tEmpty')) $('#tEmpty').style.display = 'flex';
@@ -333,19 +351,38 @@
   }
 
   /* ---------- 这一组保存过的作业：点一个就铺满大屏 ---------- */
+  // 只接受“当前选中组”的最新一次请求；切组/关闭时旧的响应直接丢弃（M-27）
+  var savesSeq = 0, savesCtl = null;
+  function cancelSaves() {
+    savesSeq++;
+    if (savesCtl) { try { savesCtl.abort(); } catch (e) {} savesCtl = null; }
+  }
+
   function loadSaves(task, g) {
     var bar = $('#savesBar');
     if (!bar) return;
+    cancelSaves();
+    var mySeq = savesSeq;
+    var ctl = null;
+    try { ctl = new AbortController(); } catch (e) {}
+    savesCtl = ctl;
     bar.innerHTML = '';
     bar.classList.remove('show');
-    fetch('/api/saves?t=' + task + '&g=' + g, { cache: 'no-store' })
+    fetch('/api/saves?t=' + task + '&g=' + g, { cache: 'no-store', signal: ctl ? ctl.signal : undefined })
       .then(function (r) { return r.json(); })
       .then(function (d) {
+        if (mySeq !== savesSeq) return;                       // 过期响应
+        if (S.view !== task || S.picked.length !== 1 || S.picked[0] !== g) return;
         var items = (d && d.items) || [];
-        if (!items.length || S.picked.length !== 1) return;
+        if (!items.length) return;
         var cap = document.createElement('span');
         cap.className = 'saves-cap';
         cap.textContent = '第 ' + g + ' 组保存的作业：';
+        // 服务端只保留最近 limit 次；有丢失时在列表旁明确标注（M-07）
+        if (d && d.dropped > 0) {
+          cap.textContent += '（' + (d.limit ? '最多保留 ' + d.limit + ' 次，' : '') +
+            '较早的 ' + d.dropped + ' 次已丢弃）';
+        }
         bar.appendChild(cap);
         items.forEach(function (it, idx) {
           if (!it.has) return;
@@ -379,6 +416,7 @@
       try { a1.exitReview(); } catch (e) {}
     }
     closePop();
+    cancelSaves();
     var bar = $('#savesBar');
     if (bar) { bar.classList.remove('show'); bar.innerHTML = ''; }
     var ov = $('#shotView');
@@ -401,11 +439,22 @@
       cell.className = 'shot-cell';
       var b = document.createElement('b');
       b.textContent = '第 ' + g + ' 组';
-      var img = document.createElement('img');
-      img.src = '/api/shot?t=' + task + '&g=' + g + '&_=' + Date.now();
-      img.alt = '第 ' + g + ' 组';
+      // 先探测有没有截图，404 时显示“无截图”占位，避免裂图（M-37）
+      var ph = document.createElement('div');
+      ph.className = 'shot-na';
+      ph.textContent = '无截图';
       cell.appendChild(b);
-      cell.appendChild(img);
+      cell.appendChild(ph);
+      (function (gg, box, placeholder) {
+        var u = '/api/shot?t=' + task + '&g=' + gg + '&_=' + Date.now();
+        fetch(u, { method: 'HEAD', cache: 'no-store' }).then(function (r) {
+          if (!r.ok) return;
+          var img = document.createElement('img');
+          img.src = u;
+          img.alt = '第 ' + gg + ' 组';
+          if (placeholder.parentNode) box.replaceChild(img, placeholder);
+        }).catch(function () {});
+      })(g, cell, ph);
       grid.appendChild(cell);
     });
     box.appendChild(grid);
@@ -532,6 +581,25 @@
     if (body) body.innerHTML = '';
   }
 
+  /* 课堂已开始后首页上的「开始上课」不再是开课入口：
+     改文案为「返回课堂」，点击只恢复最近的任务视图，不重启/不暂停学生（M-20 残留）。
+     首次开课（started=false）时保持原样。 */
+  function syncStartBtn(st) {
+    var b = $('#startLessonBtn');
+    if (!b) return;
+    var live = !!(st && st.started && !st.finished);
+    b.textContent = live ? '返回课堂' : '开始上课';
+    b.title = live ? '课堂进行中：点这里回到当前任务' : '';
+  }
+
+  function backToClass() {
+    var v = S.lastTask;
+    var st = S.st || {};
+    if (!v && typeof st.view === 'string' && TASKS.indexOf(st.view) >= 0) v = st.view;
+    if (v) showTask(v);
+    else showIntro();
+  }
+
   /* ---------------- 状态渲染 ---------------- */
   /* 二维码跟着网络地址走：换热点/改 IP 后大屏不刷新也能扫到新地址 */
   function paintQR(full) {
@@ -575,10 +643,15 @@
   var bootDone = false;      // 刷新/重开程序后：课停在导入 → 大屏自动回到导入页
   function render(st) {
     S.st = st;
+    syncStartBtn(st);
     if (!bootDone) {
       bootDone = true;
-      if (st.started && !st.view && !st.finished && document.body.classList.contains('home')) {
-        setTimeout(showIntro, 0);     // 等这一次渲染走完再切，免得把导入页的高亮冲掉
+      // 首帧按服务端状态恢复课堂：有 view 回到该任务（顶栏页签/暂停/下课/投屏随之可见），
+      // 没 view 回到导入页；不再停留在只有「开始上课」的首页（M-20）。
+      if (st.started && !st.finished && document.body.classList.contains('home')) {
+        var v = (typeof st.view === 'string' && TASKS.indexOf(st.view) >= 0) ? st.view : '';
+        if (v) setTimeout(function () { showTask(v); }, 0);
+        else setTimeout(showIntro, 0);
       }
     }
     S.lastSubs = Object.keys(st.submissions || {}).length;
@@ -861,6 +934,60 @@
     if (img) img.removeAttribute('src');
     if (stop) post('/api/castAsk', { action: 'stop' });
     if (S.castTimer) { clearTimeout(S.castTimer); S.castTimer = null; }
+    S.castWasOnline = false;
+  }
+
+  /* 二维码/地址：优先 HTTPS 投屏页；没有 HTTPS 时指向 APK 下载（M-24） */
+  function renderCastLinks(d) {
+    var https = (d && d.https) || '';
+    var apk = (d && d.apk) || '/cast.apk';
+    var target, cap;
+    if (https) {
+      target = https.replace(/\/+$/, '') + '/cast';
+      cap = '手机扫码打开 HTTPS 投屏页（浏览器里用摄像头）';
+    } else {
+      target = location.origin + apk;
+      cap = '没开 HTTPS：扫码下载「课堂投屏手机」APK';
+    }
+    var qr = $('#castQr');
+    if (qr && qr.getAttribute('data-target') !== target) {
+      qr.setAttribute('data-target', target);
+      qr.src = '/qr.svg?t=' + encodeURIComponent(target);
+    }
+    var qcap = $('#castQrCap');
+    if (qcap) qcap.textContent = cap;
+    var link = $('#castApkLink');
+    if (link) link.href = location.origin + apk;
+    var addr = $('#castAddr');
+    if (addr && d) addr.textContent = (d.http || '').replace('http://', '');
+    var httpsEl = $('#castHttps');
+    if (httpsEl && d) httpsEl.textContent = d.https ? (d.https + '/cast').replace('https://', '') : '（本机不支持 HTTPS）';
+  }
+
+  /* 手机浏览器上传的照片墙：需要 /api/castInfo 提供 count / recent（M-33） */
+  function renderCastPhotos(d) {
+    var grid = $('#castGrid');
+    if (!grid) return;
+    var hasCount = d && typeof d.count === 'number';
+    var hasRecent = d && Array.isArray(d.recent);
+    if (!hasCount && !hasRecent) return;          // 后端暂未提供字段时保持原样
+    var list = (hasRecent ? d.recent : []).slice(-3);
+    var sig = list.join('|');
+    if (renderCastPhotos._sig !== sig) {
+      renderCastPhotos._sig = sig;
+      grid.innerHTML = '';
+      list.forEach(function (name) {
+        var im = document.createElement('img');
+        im.src = '/cast/latest?f=' + encodeURIComponent(name) + '&t=' + Date.now();
+        im.alt = '手机投屏照片';
+        grid.appendChild(im);
+      });
+      grid.className = 'cast-grid' + (list.length ? ' n' + list.length : '');
+    }
+    var empty = $('#castEmpty');
+    if (empty) empty.style.display = (hasCount && d.count > 0 && list.length) ? 'none' : '';
+    var cnt = $('#castCount');
+    if (cnt) cnt.textContent = (hasCount && d.count > 0) ? ('已收到 ' + d.count + ' 张投屏照片') : '还没有投屏内容';
   }
 
   function pollCast() {
@@ -870,16 +997,25 @@
         var online = !!(d && d.online);
         var status = $('#castStatus'), txt = $('#castStatusTxt');
         if (status) status.className = 'cast-status ' + (online ? 'on' : 'off');
-        if (txt) txt.textContent = online ? '手机已连接' : '正在检测手机连接…';
-        $('#castLive').classList.toggle('show', online);
-        $('#castGuide').classList.toggle('hide', online);
+        if (txt) txt.textContent = online ? '手机已连接' : (S.castWasOnline ? '手机已断开' : '正在检测手机连接…');
+        if (online) S.castWasOnline = true;
+        var live = $('#castLive'), guide = $('#castGuide');
+        if (online || S.castWasOnline) {
+          if (live) live.classList.add('show');
+          if (guide) guide.classList.add('hide');
+        } else {
+          if (live) live.classList.remove('show');
+          if (guide) guide.classList.remove('hide');
+        }
+        var tip = $('#castLiveTip'), notConn = $('#castNotConn');
+        if (tip) tip.classList.toggle('show', online);
+        if (notConn) notConn.classList.toggle('show', !online && S.castWasOnline);
         if (online) {
           var img = $('#castLiveImg');
           if (img && !img.getAttribute('src')) img.src = '/cast/stream?t=' + Date.now();
         }
-        var addr = $('#castAddr'), httpsEl = $('#castHttps');
-        if (addr && d) addr.textContent = (d.http || '').replace('http://', '');
-        if (httpsEl && d) httpsEl.textContent = (d.https || '').replace('https://', '') || '（本机不支持）';
+        renderCastLinks(d);
+        renderCastPhotos(d);
       }).catch(function () {});
     S.castTimer = setTimeout(pollCast, 1200);
   }
@@ -935,7 +1071,7 @@
         dir: $('#finDir').value
       }).then(function (r) {
         if (r && r.ok) {
-          tip.textContent = '已保存到：' + (r.target || '桌面') + '（程序 9 秒后关闭）';
+          tip.textContent = '已保存到：' + (r.target || '桌面') + '（约 60 秒后自动退出，正在下载的导出文件会等下载完成）';
         } else {
           tip.className = 'dlg-tip bad';
           tip.textContent = '导出失败：' + ((r && r.error) || '未知错误');
@@ -952,6 +1088,11 @@
     if (sv) sv.addEventListener('click', function (e) { if (e.target === sv) sv.classList.remove('show'); });
 
     $('#startLessonBtn').addEventListener('click', function () {
+      var st = S.st;
+      if (st && st.started && !st.finished) {
+        backToClass();                                   // 已开课：只回课堂，不重启、不暂停学生
+        return;
+      }
       post('/api/start', { started: true }).then(function () {
         return post('/api/pause', { paused: true });      // 发布后先锁住，老师点「继续任务」才放行
       }).then(function () { showIntro(); });        // 开始上课 → 先进入「导入」
@@ -999,6 +1140,10 @@
   window.addEventListener('message', function (ev) {
     var d = ev.data;
     if (!d || d.type !== 'task1-page' || !T1_H2[d.page]) return;
+    // 只接受辨光 iframe 本身、且同源的翻页消息（M-38）
+    var f1 = frameOf('task1');
+    if (!f1 || ev.source !== f1.contentWindow) return;
+    if (ev.origin && ev.origin !== location.origin) return;
     var prevPage = S.t1Page;
     S.t1Page = d.page;
     var sec1 = document.getElementById('sec1');       // 「已提交 N 组」徽标：第 2 页起显示

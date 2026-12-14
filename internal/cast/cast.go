@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -40,20 +41,46 @@ type Live struct {
 }
 
 type Store struct {
-	mu      sync.Mutex
-	dir     string
-	max     int
-	live    Live
-	files   []string
-	version int64
-	notify  chan struct{}
+	mu        sync.Mutex
+	dir       string
+	max       int
+	live      Live
+	files     []string
+	version   int64
+	notify    chan struct{}
+	askNotify chan struct{}
 }
 
 func New(dir string, max int) *Store {
 	if max <= 0 {
 		max = 40
 	}
-	return &Store{dir: dir, max: max, notify: make(chan struct{}, 1)}
+	s := &Store{
+		dir:       dir,
+		max:       max,
+		notify:    make(chan struct{}, 1),
+		askNotify: make(chan struct{}, 1),
+	}
+	s.scan()
+	return s
+}
+
+// scan restores the file list from data/cast so photos uploaded before a
+// restart remain visible and can be cleared by /api/cast/clear.
+func (s *Store) scan() {
+	entries, err := os.ReadDir(s.dir)
+	if err != nil {
+		return
+	}
+	names := make([]string, 0, len(entries))
+	for _, e := range entries {
+		if e.IsDir() || strings.HasPrefix(e.Name(), ".") {
+			continue
+		}
+		names = append(names, e.Name())
+	}
+	sort.Strings(names)
+	s.files = names
 }
 
 func (s *Store) Dir() string { return s.dir }
@@ -80,10 +107,15 @@ func (s *Store) RecvFrame(body []byte, who, ua string) (int64, error) {
 
 func (s *Store) SetAsk(action string) int64 {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.live.AskN++
+	n := s.live.AskN
 	s.live.AskAction = action
-	return s.live.AskN
+	s.mu.Unlock()
+	select {
+	case s.askNotify <- struct{}{}:
+	default:
+	}
+	return n
 }
 
 // AskResponse is returned by GET /api/castAsk.
@@ -120,6 +152,37 @@ func (s *Store) Ask(ua string) AskResponse {
 	}
 }
 
+// AskSince implements the long-poll used by GET /api/castAsk?after=N.  When
+// the phone is already up to date it waits for a new command; on timeout the
+// stale action is blanked, so a phone that the user stopped locally is not
+// pulled back up by the previous "start" command.
+func (s *Store) AskSince(ctx context.Context, ua string, after int64, wait time.Duration) AskResponse {
+	if wait <= 0 {
+		wait = 2 * time.Second
+	}
+	deadline := time.Now().Add(wait)
+	for {
+		resp := s.Ask(ua)
+		if resp.AskSeq != after {
+			return resp
+		}
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			resp.Action = ""
+			resp.On = 0
+			return resp
+		}
+		select {
+		case <-ctx.Done():
+			resp.Action = ""
+			resp.On = 0
+			return resp
+		case <-s.askNotify:
+		case <-time.After(remaining):
+		}
+	}
+}
+
 // Info is the shape of /api/castInfo (before the http/https/apk fields are
 // added by the server).
 type Info struct {
@@ -134,6 +197,37 @@ type Info struct {
 	UA        string  `json:"ua"`
 	Phone     bool    `json:"phone"`
 	PhoneUA   string  `json:"phoneUa"`
+	// Count/Recent describe the uploaded browser photos shown on the
+	// teacher's cast wall.  Recent is oldest→newest and holds file names
+	// served by /cast/latest?f=<name>.
+	Count  int      `json:"count"`
+	Recent []string `json:"recent"`
+}
+
+// PhotoSnapshot is a read-only view of the photos uploaded by the browser
+// fallback.  Recent is a copy, so callers may read it after the lock is
+// released.
+type PhotoSnapshot struct {
+	Count  int
+	Recent []string
+}
+
+// Photos returns the current photo count and the last three file names.
+func (s *Store) Photos() PhotoSnapshot {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.photosLocked()
+}
+
+// photosLocked must be called with s.mu held.
+func (s *Store) photosLocked() PhotoSnapshot {
+	start := len(s.files) - 3
+	if start < 0 {
+		start = 0
+	}
+	recent := make([]string, 0, 3)
+	recent = append(recent, s.files[start:]...)
+	return PhotoSnapshot{Count: len(s.files), Recent: recent}
 }
 
 func (s *Store) Info() Info {
@@ -149,6 +243,7 @@ func (s *Store) Info() Info {
 	if s.live.TS > 0 {
 		agoOut = round2(ago)
 	}
+	photos := s.photosLocked()
 	return Info{
 		OK:        true,
 		Online:    online,
@@ -161,6 +256,8 @@ func (s *Store) Info() Info {
 		UA:        s.live.UA,
 		Phone:     s.live.PhoneTS > 0 && now-s.live.PhoneTS < PhoneOnline,
 		PhoneUA:   s.live.PhoneUA,
+		Count:     photos.Count,
+		Recent:    photos.Recent,
 	}
 }
 
@@ -282,12 +379,30 @@ func (s *Store) CastInfo() map[string]any {
 
 func (s *Store) Clear() error {
 	s.mu.Lock()
-	files := append([]string(nil), s.files...)
+	defer s.mu.Unlock()
+	// Drop the in-memory live frame too; otherwise /cast/stream would keep
+	// replaying the last picture after the classroom was cleared.
+	s.live.Frame = nil
+	s.live.TS = 0
+	s.live.Who = ""
+	s.live.UA = ""
+	s.live.Ver++
 	s.files = nil
 	s.version++
-	s.mu.Unlock()
-	for _, f := range files {
-		_ = os.Remove(filepath.Join(s.dir, f))
+	if s.dir == "" {
+		return nil
+	}
+	entries, err := os.ReadDir(s.dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	for _, e := range entries {
+		if err := os.RemoveAll(filepath.Join(s.dir, e.Name())); err != nil {
+			return err
+		}
 	}
 	return nil
 }

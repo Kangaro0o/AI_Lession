@@ -2,11 +2,17 @@ package state
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"sync"
 	"time"
 )
+
+// ErrPersist marks a transition that could not be written to the backing
+// store.  The in-memory state is rolled back so the caller can report the
+// failure without pretending the change was committed.
+var ErrPersist = errors.New("persist")
 
 // Persister is the storage backend used by Manager.
 type Persister interface {
@@ -61,14 +67,15 @@ func (m *Manager) SetServerInfo(studentURL, site string, groupMax int) {
 // machine's LAN address changes, for example when the teacher starts the
 // program first and joins the phone hotspot afterwards.  It broadcasts the
 // new state so open teacher pages refresh their QR code.
-func (m *Manager) SetStudentURL(studentURL string) {
+func (m *Manager) SetStudentURL(studentURL string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.st.StudentURL == studentURL {
-		return
+		return nil
 	}
+	before := m.st.Clone()
 	m.st.StudentURL = studentURL
-	m.commitLocked()
+	return m.commitLocked(&before)
 }
 
 func (m *Manager) State() State {
@@ -90,60 +97,89 @@ func (m *Manager) ViewJSON() []byte {
 	return b
 }
 
-func (m *Manager) commitLocked() {
+// commitLocked persists and publishes the current state.  before is a
+// snapshot taken *before* the mutation; when Save fails the manager restores
+// it, so a failed write never leaves memory ahead of the database.
+func (m *Manager) commitLocked(before *State) error {
 	m.st.Normalize()
 	m.st.Version++
 	if m.persist != nil {
-		_ = m.persist.Save(&m.st)
+		if err := m.persist.Save(&m.st); err != nil {
+			if before != nil {
+				m.st = *before
+			}
+			return fmt.Errorf("%w: %v", ErrPersist, err)
+		}
 	}
 	if m.onChange != nil {
 		b, _ := json.Marshal(m.st.ToView())
 		m.onChange(b)
 	}
+	return nil
 }
 
-// ResetEphemeral mirrors the original program's startup: answers and saves
-// survive a restart, but the live lesson controls do not.
-func (m *Manager) ResetEphemeral() {
+// saveLocked persists without bumping the version (metadata edits).
+func (m *Manager) saveLocked(before *State) error {
+	if m.persist == nil {
+		return nil
+	}
+	if err := m.persist.Save(&m.st); err != nil {
+		if before != nil {
+			m.st = *before
+		}
+		return fmt.Errorf("%w: %v", ErrPersist, err)
+	}
+	return nil
+}
+
+// ResetEphemeral mirrors the original program's startup: answers, archived
+// rounds and the round counter survive a restart, but the live lesson controls
+// do not.
+func (m *Manager) ResetEphemeral() error {
 	m.mu.Lock()
+	defer m.mu.Unlock()
+	before := m.st.Clone()
 	m.st.View = nil
 	m.st.Started = false
 	m.st.Paused = true
 	m.st.Finished = false
 	m.st.TaskPage = 0
 	m.st.Picked = map[string]*Pick{}
-	m.st.Rounds = map[string]map[string]*Submission{}
-	m.st.Round = 1
 	m.st.Annot = []Stroke{}
 	m.st.AnnotSeq = 0
 	m.st.Accepting = false
 	m.st.Normalize()
-	if m.persist != nil {
-		_ = m.persist.Save(&m.st)
-	}
-	m.mu.Unlock()
+	return m.saveLocked(&before)
 }
 
-func (m *Manager) Start(started bool) int {
+func (m *Manager) Start(started bool) (int, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if started && !m.st.Started {
-		m.st.Submissions = map[string]*Submission{}
-		m.st.Annot = []Stroke{}
-		m.st.AnnotSeq++
-		m.st.View = nil
-		m.st.TaskPage = 0
-		m.st.Paused = true
-		m.st.Accepting = false
+	before := m.st.Clone()
+	if started {
+		// Starting a new lesson also leaves the "finished" page behind.
+		m.st.Finished = false
+		if !m.st.Started {
+			m.st.Submissions = map[string]*Submission{}
+			m.st.Annot = []Stroke{}
+			m.st.AnnotSeq++
+			m.st.View = nil
+			m.st.TaskPage = 0
+			m.st.Paused = true
+			m.st.Accepting = false
+		}
 	}
 	m.st.Started = started
-	m.commitLocked()
-	return m.st.Version
+	if err := m.commitLocked(&before); err != nil {
+		return 0, err
+	}
+	return m.st.Version, nil
 }
 
-func (m *Manager) Pause(paused bool) int {
+func (m *Manager) Pause(paused bool) (int, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	before := m.st.Clone()
 	if !paused && len(m.st.Submissions) > 0 {
 		key := strconv.Itoa(m.st.Round)
 		m.st.Rounds[key] = cloneSubs(m.st.Submissions)
@@ -152,8 +188,10 @@ func (m *Manager) Pause(paused bool) int {
 	}
 	m.st.Paused = paused
 	m.st.Accepting = !paused
-	m.commitLocked()
-	return m.st.Version
+	if err := m.commitLocked(&before); err != nil {
+		return 0, err
+	}
+	return m.st.Version, nil
 }
 
 func (m *Manager) SetView(view *string) (int, error) {
@@ -162,6 +200,7 @@ func (m *Manager) SetView(view *string) (int, error) {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	before := m.st.Clone()
 	oldTask1 := m.st.View != nil && *m.st.View == "task1"
 	newTask1 := view != nil && *view == "task1"
 	switch {
@@ -171,7 +210,9 @@ func (m *Manager) SetView(view *string) (int, error) {
 		m.st.TaskPage = 0 // 离开辨光（换成其他 view 或置空）清零
 	}
 	m.st.View = view
-	m.commitLocked()
+	if err := m.commitLocked(&before); err != nil {
+		return 0, err
+	}
 	return m.st.Version, nil
 }
 
@@ -183,8 +224,11 @@ func (m *Manager) SetTaskPage(page int) (int, error) {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	before := m.st.Clone()
 	m.st.TaskPage = page
-	m.commitLocked()
+	if err := m.commitLocked(&before); err != nil {
+		return 0, err
+	}
 	return m.st.Version, nil
 }
 
@@ -192,17 +236,21 @@ func (m *Manager) SetTaskPage(page int) (int, error) {
 // A tablet may only hold one group: picking a different group moves its
 // claim and releases the group it held before.  A group already claimed by
 // another tablet is refused.
-func (m *Manager) Pick(group, dev string) (int, string) {
+func (m *Manager) Pick(group, dev string) (int, string, error) {
 	g, err := NormalizeGroup(group)
 	if err != nil {
-		return 0, "bad group"
+		return 0, "bad group", nil
 	}
 	group = g
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	before := m.st.Clone()
 	cur := m.st.Picked[group]
-	if cur != nil && cur.Dev != "" && dev != "" && cur.Dev != dev {
-		return m.st.Version, "taken"
+	if cur != nil {
+		// An empty device id must not bypass an existing claim (M-06).
+		if dev == "" || (cur.Dev != "" && cur.Dev != dev) {
+			return m.st.Version, "taken", nil
+		}
 	}
 	if dev != "" {
 		for held, p := range m.st.Picked {
@@ -212,13 +260,16 @@ func (m *Manager) Pick(group, dev string) (int, string) {
 		}
 	}
 	m.st.Picked[group] = &Pick{Dev: dev, At: float64(time.Now().UnixNano()) / 1e9}
-	m.commitLocked()
-	return m.st.Version, ""
+	if err := m.commitLocked(&before); err != nil {
+		return 0, "", err
+	}
+	return m.st.Version, "", nil
 }
 
-func (m *Manager) Kick(group string) int {
+func (m *Manager) Kick(group string) (int, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	before := m.st.Clone()
 	if group != "" {
 		if g, err := NormalizeGroup(group); err == nil {
 			group = g
@@ -227,8 +278,10 @@ func (m *Manager) Kick(group string) int {
 	} else {
 		m.st.Picked = map[string]*Pick{}
 	}
-	m.commitLocked()
-	return m.st.Version
+	if err := m.commitLocked(&before); err != nil {
+		return 0, err
+	}
+	return m.st.Version, nil
 }
 
 // ShotWriter runs after all submit validation succeeds, still under the
@@ -243,9 +296,9 @@ type ShotWriter func(round int) (shotPath string, err error)
 // The original Python handler writes straight into
 // STATE['submissions'][f'{task}#{group}']; submitting again for the same task
 // and group overwrites the previous item rather than appending or ignoring it.
-func (m *Manager) Submit(sub Submission) (int, string) {
-	ver, code, _, _ := m.submit(sub, nil)
-	return ver, code
+func (m *Manager) Submit(sub Submission) (int, string, error) {
+	ver, code, _, err := m.submit(sub, nil)
+	return ver, code, err
 }
 
 // SubmitWithShot validates, writes the optional screenshot via write and
@@ -271,6 +324,7 @@ func (m *Manager) submit(sub Submission, write ShotWriter) (int, string, string,
 	if m.st.View != nil && IsTask(*m.st.View) && sub.Task != *m.st.View {
 		return 0, "not_current", "", nil
 	}
+	before := m.st.Clone()
 	key := sub.Task + "#" + group
 	var oldPath string
 	if old := m.st.Submissions[key]; old != nil {
@@ -285,7 +339,9 @@ func (m *Manager) submit(sub Submission, write ShotWriter) (int, string, string,
 	}
 	sub.Group = group
 	m.st.Submissions[key] = &sub
-	m.commitLocked()
+	if err := m.commitLocked(&before); err != nil {
+		return 0, "", "", err
+	}
 	obsolete := ""
 	if oldPath != "" && oldPath != sub.ShotPath {
 		obsolete = oldPath
@@ -293,75 +349,112 @@ func (m *Manager) submit(sub Submission, write ShotWriter) (int, string, string,
 	return m.st.Version, "", obsolete, nil
 }
 
-func (m *Manager) SaveSnapshot(task, group string, save Save) (int, string) {
-	count, code, _ := m.saveSnapshot(task, group, save, nil)
-	return count, code
+// SaveResult reports how many snapshots are kept and whether this save
+// evicted older ones.
+type SaveResult struct {
+	Count        int
+	Limit        int
+	Dropped      bool
+	DroppedTotal int
+}
+
+func (m *Manager) SaveSnapshot(task, group string, save Save) (SaveResult, string, error) {
+	return m.saveSnapshot(task, group, save, nil)
 }
 
 // SaveSnapshotWithShot validates first and then writes the optional
 // screenshot under the manager lock.
-func (m *Manager) SaveSnapshotWithShot(task, group string, save Save, write ShotWriter) (int, string, error) {
+func (m *Manager) SaveSnapshotWithShot(task, group string, save Save, write ShotWriter) (SaveResult, string, error) {
 	return m.saveSnapshot(task, group, save, write)
 }
 
-func (m *Manager) saveSnapshot(task, group string, save Save, write ShotWriter) (int, string, error) {
+func (m *Manager) saveSnapshot(task, group string, save Save, write ShotWriter) (SaveResult, string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if !m.st.Started {
-		return 0, "not_started", nil
+		return SaveResult{}, "not_started", nil
 	}
 	if !IsTask(task) {
-		return 0, "bad task", nil
+		return SaveResult{}, "bad task", nil
 	}
 	group, err := NormalizeSubmitGroup(group)
 	if err != nil {
-		return 0, "bad group", nil
+		return SaveResult{}, "bad group", nil
 	}
+	before := m.st.Clone()
 	if write != nil {
 		path, werr := write(m.st.Round)
 		if werr != nil {
-			return 0, "bad shot", werr
+			return SaveResult{}, "bad shot", werr
 		}
 		save.ShotPath = path
 	}
 	key := task + "#" + group
 	list := append(m.st.Saves[key], save)
-	if len(list) > 12 {
-		list = list[len(list)-12:]
+	dropped := false
+	if len(list) > SaveLimit {
+		list = list[len(list)-SaveLimit:]
+		dropped = true
+	}
+	if dropped {
+		if m.st.SaveDropped == nil {
+			m.st.SaveDropped = map[string]int{}
+		}
+		m.st.SaveDropped[key]++
 	}
 	m.st.Saves[key] = list
-	m.commitLocked()
-	return len(list), "", nil
+	if err := m.commitLocked(&before); err != nil {
+		return SaveResult{}, "", err
+	}
+	return SaveResult{
+		Count:        len(list),
+		Limit:        SaveLimit,
+		Dropped:      dropped,
+		DroppedTotal: m.st.SaveDropped[key],
+	}, "", nil
 }
 
-func (m *Manager) Clear(task string) int {
+func (m *Manager) Clear(task string) (int, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	before := m.st.Clone()
 	if task == "" || task == "all" {
 		m.st.Submissions = map[string]*Submission{}
 		m.st.Saves = map[string][]Save{}
+		m.st.SaveDropped = map[string]int{}
 	} else {
 		for k := range m.st.Submissions {
 			if len(k) > len(task) && k[:len(task)+1] == task+"#" {
 				delete(m.st.Submissions, k)
 			}
 		}
+		for k := range m.st.SaveDropped {
+			if len(k) > len(task) && k[:len(task)+1] == task+"#" {
+				delete(m.st.SaveDropped, k)
+			}
+		}
 	}
-	m.commitLocked()
-	return m.st.Version
+	if err := m.commitLocked(&before); err != nil {
+		return 0, err
+	}
+	return m.st.Version, nil
 }
 
-func (m *Manager) Control(accepting bool) int {
+func (m *Manager) Control(accepting bool) (int, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	before := m.st.Clone()
 	m.st.Accepting = accepting
-	m.commitLocked()
-	return m.st.Version
+	if err := m.commitLocked(&before); err != nil {
+		return 0, err
+	}
+	return m.st.Version, nil
 }
 
-func (m *Manager) Annot(op string, stroke Stroke) (seq, count int) {
+func (m *Manager) Annot(op string, stroke Stroke) (seq, count int, err error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	before := m.st.Clone()
 	switch op {
 	case "clear":
 		m.st.Annot = []Stroke{}
@@ -387,14 +480,35 @@ func (m *Manager) Annot(op string, stroke Stroke) (seq, count int) {
 		}
 	}
 	m.st.AnnotSeq++
-	m.commitLocked()
-	return m.st.AnnotSeq, len(m.st.Annot)
+	if err := m.commitLocked(&before); err != nil {
+		return 0, 0, err
+	}
+	return m.st.AnnotSeq, len(m.st.Annot), nil
+}
+
+// BeginFinish closes the classroom to new submissions before the export
+// snapshot is taken.  Submits that were already inside the manager lock have
+// completed and are part of the snapshot; later ones see Started=false.
+func (m *Manager) BeginFinish() error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.st.Started && !m.st.Accepting {
+		return nil
+	}
+	before := m.st.Clone()
+	m.st.Started = false
+	m.st.Accepting = false
+	if err := m.commitLocked(&before); err != nil {
+		return err
+	}
+	return nil
 }
 
 // FinishReset clears the class data and marks the lesson finished.
-func (m *Manager) FinishReset() {
+func (m *Manager) FinishReset() error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	before := m.st.Clone()
 	m.st.Submissions = map[string]*Submission{}
 	m.st.Rounds = map[string]map[string]*Submission{}
 	m.st.Round = 1
@@ -402,6 +516,7 @@ func (m *Manager) FinishReset() {
 	m.st.Annot = []Stroke{}
 	m.st.AnnotSeq = 0
 	m.st.Saves = map[string][]Save{}
+	m.st.SaveDropped = map[string]int{}
 	m.st.Started = false
 	m.st.View = nil
 	m.st.Paused = true
@@ -412,30 +527,35 @@ func (m *Manager) FinishReset() {
 		m.st.ClassID = 1
 	}
 	m.st.ClassID++
-	m.commitLocked()
+	return m.commitLocked(&before)
 }
 
 // SetClassInfo stores the dialog values before exporting.
-func (m *Manager) SetClassInfo(ci ClassInfo) {
+func (m *Manager) SetClassInfo(ci ClassInfo) error {
 	m.mu.Lock()
+	defer m.mu.Unlock()
+	before := m.st.Clone()
 	m.st.ClassInfo = ci
-	m.mu.Unlock()
-	m.SaveNow()
+	m.st.Normalize()
+	return m.saveLocked(&before)
 }
 
-func (m *Manager) SetHomework(text string) {
+func (m *Manager) SetHomework(text string) error {
 	m.mu.Lock()
+	defer m.mu.Unlock()
+	before := m.st.Clone()
 	m.st.Homework = text
-	m.mu.Unlock()
-	m.SaveNow()
+	m.st.Normalize()
+	return m.saveLocked(&before)
 }
 
-func (m *Manager) ClearAnnotAnswers() {
+func (m *Manager) ClearAnnotAnswers() error {
 	m.mu.Lock()
+	defer m.mu.Unlock()
+	before := m.st.Clone()
 	m.st.Annot = []Stroke{}
 	m.st.AnnotSeq++
-	m.commitLocked()
-	m.mu.Unlock()
+	return m.commitLocked(&before)
 }
 
 func cloneSubs(in map[string]*Submission) map[string]*Submission {
@@ -455,25 +575,23 @@ func round4(v float64) float64 {
 }
 
 // SaveNow persists the current snapshot without changing the version.
-func (m *Manager) SaveNow() {
+func (m *Manager) SaveNow() error {
 	m.mu.Lock()
+	defer m.mu.Unlock()
+	before := m.st.Clone()
 	m.st.Normalize()
-	if m.persist != nil {
-		_ = m.persist.Save(&m.st)
-	}
-	m.mu.Unlock()
+	return m.saveLocked(&before)
 }
 
 // SetHomeworkAndInfo updates the homework text/class info and persists it.
-func (m *Manager) SetHomeworkAndInfo(text string, ci *ClassInfo) {
+func (m *Manager) SetHomeworkAndInfo(text string, ci *ClassInfo) error {
 	m.mu.Lock()
+	defer m.mu.Unlock()
+	before := m.st.Clone()
 	m.st.Homework = text
 	if ci != nil {
 		m.st.ClassInfo = *ci
 	}
 	m.st.Normalize()
-	if m.persist != nil {
-		_ = m.persist.Save(&m.st)
-	}
-	m.mu.Unlock()
+	return m.saveLocked(&before)
 }

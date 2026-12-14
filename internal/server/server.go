@@ -3,6 +3,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -40,6 +41,7 @@ type Config struct {
 	Manager        *state.Manager
 	DefaultSaveDir string
 	AnnotWait      time.Duration
+	CastAskWait    time.Duration
 	AutoExit       bool
 	OnFinish       func(target string)
 }
@@ -54,6 +56,14 @@ type Server struct {
 	mu            sync.Mutex
 	lastExportDir string
 	httpsURL      string
+
+	finishMu     sync.Mutex
+	finishDone   bool
+	finishResult map[string]any
+
+	dlMu     sync.Mutex
+	dlActive int
+	dlIdle   chan struct{}
 }
 
 func New(cfg Config) (*Server, error) {
@@ -72,13 +82,18 @@ func New(cfg Config) (*Server, error) {
 	if cfg.AnnotWait <= 0 {
 		cfg.AnnotWait = 10 * time.Second
 	}
-	s := &Server{
-		cfg: cfg,
-		mgr: cfg.Manager,
-		cst: cast.New(filepath.Join(cfg.DataDir, "cast"), 40),
-		qr:  qr.New(),
-		hub: newHub(),
+	if cfg.CastAskWait <= 0 {
+		cfg.CastAskWait = 2 * time.Second
 	}
+	s := &Server{
+		cfg:    cfg,
+		mgr:    cfg.Manager,
+		cst:    cast.New(filepath.Join(cfg.DataDir, "cast"), 40),
+		qr:     qr.New(),
+		hub:    newHub(),
+		dlIdle: make(chan struct{}),
+	}
+	close(s.dlIdle)
 	s.mgr.SetOnChange(func(viewJSON []byte) {
 		s.hub.broadcast(viewJSON)
 	})
@@ -140,6 +155,11 @@ func (s *Server) handleStatic(w http.ResponseWriter, r *http.Request) {
 	switch p {
 	case "/", "/index.html":
 		p = "/student.html"
+	case "/teacher/":
+		// teacher.html uses relative asset paths, so serving it at /teacher/
+		// would 404 its CSS/JS. Redirect to the canonical no-slash URL.
+		http.Redirect(w, r, "/teacher", http.StatusPermanentRedirect)
+		return
 	case "/teacher":
 		p = "/teacher.html"
 	case "/cast", "/cast/":
@@ -207,6 +227,7 @@ func (s *Server) handleQR(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
+	const maxQRText = 512
 	url := r.URL.Query().Get("t")
 	if url == "" {
 		url = s.mgr.View().StudentURL
@@ -216,6 +237,10 @@ func (s *Server) handleQR(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasSuffix(url, "/") {
 			url += "/"
 		}
+	}
+	if len(url) > maxQRText {
+		s.bad(w, r, http.StatusBadRequest, "t too long")
+		return
 	}
 	svg, err := s.qr.SVG(url)
 	if err != nil {
@@ -275,6 +300,46 @@ func writeCORS(w http.ResponseWriter) {
 	w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
 }
 
+// beginDownload marks an export.zip response as in flight; the returned
+// function must be called when the response finishes.
+func (s *Server) beginDownload() func() {
+	s.dlMu.Lock()
+	if s.dlActive == 0 {
+		s.dlIdle = make(chan struct{})
+	}
+	s.dlActive++
+	s.dlMu.Unlock()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			s.dlMu.Lock()
+			s.dlActive--
+			if s.dlActive == 0 {
+				close(s.dlIdle)
+			}
+			s.dlMu.Unlock()
+		})
+	}
+}
+
+// WaitDownloads blocks until no export.zip download is in flight.
+func (s *Server) WaitDownloads(ctx context.Context) error {
+	for {
+		s.dlMu.Lock()
+		if s.dlActive == 0 {
+			s.dlMu.Unlock()
+			return nil
+		}
+		idle := s.dlIdle
+		s.dlMu.Unlock()
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-idle:
+		}
+	}
+}
+
 func (s *Server) writeJSON(w http.ResponseWriter, r *http.Request, code int, v any) {
 	b, err := json.Marshal(v)
 	if err != nil {
@@ -304,6 +369,10 @@ func readJSON(w http.ResponseWriter, r *http.Request) (map[string]any, bool) {
 		if errors.Is(err, io.EOF) {
 			return map[string]any{}, true
 		}
+		writeCORS(w)
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = io.WriteString(w, `{"ok":false,"error":"bad json"}`)
 		return nil, false
 	}
 	if payload == nil {

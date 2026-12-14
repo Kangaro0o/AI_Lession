@@ -22,7 +22,7 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	v := "task1"
 	m.SetView(&v)
 	m.Pause(false)
-	if _, code := m.Submit(state.Submission{
+	if _, code, _ := m.Submit(state.Submission{
 		Group: "3", Task: "task1", Answer: map[string]any{"yes": []any{"台灯"}},
 		ShotPath: "photos/r1-task1-g3-submit.jpg", Time: "10:01",
 	}); code != "" {
@@ -92,5 +92,45 @@ func TestFinishClearsRows(t *testing.T) {
 	_ = st.DB().QueryRow(`SELECT count(*) FROM classes`).Scan(&classes)
 	if subs != 0 || annots != 0 || classes != 1 {
 		t.Fatalf("residue: subs=%d annots=%d classes=%d", subs, annots, classes)
+	}
+}
+
+func TestRoundsSurviveRestart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "classroom.db")
+	st, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := state.NewManager(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Start(true)
+	v := "task1"
+	m.SetView(&v)
+	m.Pause(false)
+	if _, code, _ := m.Submit(state.Submission{Group: "1", Task: "task1", Answer: map[string]any{}}); code != "" {
+		t.Fatalf("submit: %s", code)
+	}
+	if _, err := m.Pause(false); err != nil { // archive round 1, round = 2
+		t.Fatal(err)
+	}
+	st.Close()
+
+	st2, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st2.Close()
+	m2, err := state.NewManager(st2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m2.ResetEphemeral(); err != nil {
+		t.Fatal(err)
+	}
+	after := m2.State()
+	if after.Round != 2 || len(after.Rounds["1"]) != 1 {
+		t.Fatalf("archived round lost after restart: round=%d rounds=%#v", after.Round, after.Rounds)
 	}
 }

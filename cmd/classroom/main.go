@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -52,51 +53,70 @@ func main() {
 	ips := server.LANIPs()
 	ip := ips[0]
 
-	// Probe for an existing instance before touching the database; otherwise a
-	// second launch would reset the running lesson's live controls.
-	if !*noSingle {
-		if kind, port := server.FindRunning(8100, 8110); kind != "" {
-			if kind == "self" {
-				fmt.Println("========================================================")
-				fmt.Println("  《光源》互动课堂已经在运行了，不用再开一个。")
-				fmt.Printf("  教师一体机大屏：http://%s:%d/teacher\n", ip, port)
-				fmt.Printf("  学生平板答题页：http://%s:%d\n", ip, port)
-				fmt.Println("========================================================")
-				fmt.Println("  已为你打开大屏页面，本窗口 3 秒后自动关闭。")
-				_ = server.OpenBrowser(fmt.Sprintf("http://127.0.0.1:%d/teacher", port))
-				time.Sleep(3 * time.Second)
-				return
+	// An O_EXCL lock in the data directory closes the gap where two
+	// simultaneous launches both probe before either has bound its port.
+	releaseLock, busy, err := server.AcquireInstanceLock(dataDir)
+	if err != nil {
+		fatal("无法创建单实例锁：%v", err)
+	}
+	if busy {
+		low, high := portRange(*portFlag)
+		kind, other := "", 0
+		for i := 0; i < 10; i++ {
+			kind, other = server.FindRunning(low, high)
+			if kind != "" {
+				break
 			}
-			fmt.Println("============================================================")
-			fmt.Printf("  另一套互动课堂正在运行（端口 %d）。\n", port)
-			fmt.Println("  两个版本不能同时开，请先关掉那个窗口，再启动本程序。")
-			fmt.Println("============================================================")
-			time.Sleep(8 * time.Second)
+			time.Sleep(200 * time.Millisecond)
+		}
+		if kind == "" {
+			other = 0
+		}
+		showAlreadyRunning(ip, other, *noOpen)
+		time.Sleep(3 * time.Second)
+		return
+	}
+	defer releaseLock()
+
+	// Bind our own port *before* probing for an existing instance.  Two
+	// simultaneous launches can no longer both probe an empty range: the
+	// second one binds the next free port and then sees the first instance.
+	low, high := portRange(*portFlag)
+	ln, port, existingKind, existingPort, err := bindAndProbe(low, high, *noSingle, server.FindRunning)
+	if err != nil {
+		fatal("端口被占用，请关闭占用 %d-%d 的程序后重试：%v", low, high, err)
+	}
+	if existingKind != "" {
+		if existingKind == "self" {
+			showAlreadyRunning(ip, existingPort, *noOpen)
+			time.Sleep(3 * time.Second)
 			return
 		}
+		fmt.Println("============================================================")
+		fmt.Printf("  另一套互动课堂正在运行（端口 %d）。\n", existingPort)
+		fmt.Println("  两个版本不能同时开，请先关掉那个窗口，再启动本程序。")
+		fmt.Println("============================================================")
+		time.Sleep(8 * time.Second)
+		return
 	}
 
 	st, err := store.Open(filepath.Join(dataDir, "classroom.db"))
 	if err != nil {
+		ln.Close()
 		fatal("打开数据库失败：%v", err)
 	}
 	defer st.Close()
 
 	mgr, err := state.NewManager(st)
 	if err != nil {
+		ln.Close()
 		fatal("读取课堂数据失败：%v", err)
 	}
-	// Same as the original program: answers survive a restart, but the live
-	// controls start fresh.
-	mgr.ResetEphemeral()
-
-	low, high := 8100, 8110
-	if *portFlag > 0 {
-		low, high = *portFlag, *portFlag
-	}
-	ln, port, err := server.ListenHTTP(low, high)
-	if err != nil {
-		fatal("端口被占用，请关闭占用 %d-%d 的程序后重试：%v", low, high, err)
+	// Same as the original program: answers and archived rounds survive a
+	// restart, but the live controls start fresh.
+	if err := mgr.ResetEphemeral(); err != nil {
+		ln.Close()
+		fatal("保存课堂数据失败：%v", err)
 	}
 	studentURL := fmt.Sprintf("http://%s:%d", ip, port)
 	mgr.SetServerInfo(studentURL, state.SiteName, state.GroupMax)
@@ -124,12 +144,16 @@ func main() {
 					continue
 				}
 				current = next[0]
-				mgr.SetStudentURL(fmt.Sprintf("http://%s:%d", current, port))
+				if err := mgr.SetStudentURL(fmt.Sprintf("http://%s:%d", current, port)); err != nil {
+					log.Printf("[提示] 网络地址更新为 %s 但保存失败：%v", current, err)
+					continue
+				}
 				log.Printf("[提示] 网络地址已更新为 %s，二维码已同步", current)
 			}
 		}
 	}()
 
+	var appSrv *server.Server
 	cfg := server.Config{
 		WebFS:     web.FS,
 		BaseDir:   baseDir,
@@ -144,7 +168,16 @@ func main() {
 	if !*noAutoExit {
 		cfg.OnFinish = func(string) {
 			go func() {
-				time.Sleep(9 * time.Second)
+				// Give the teacher time to download /api/export.zip from the
+				// browser, then do not cut an in-flight download.
+				time.Sleep(60 * time.Second)
+				if appSrv != nil {
+					ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+					if err := appSrv.WaitDownloads(ctx); err != nil {
+						log.Printf("[提示] 等待导出下载结束超时：%v", err)
+					}
+					cancel()
+				}
 				ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 				defer cancel()
 				if httpSrv != nil {
@@ -162,6 +195,7 @@ func main() {
 	if err != nil {
 		fatal("启动服务失败：%v", err)
 	}
+	appSrv = srv
 
 	httpsPort := 0
 	if !*noHTTPS {
@@ -234,6 +268,57 @@ func main() {
 	if httpsSrv != nil {
 		_ = httpsSrv.Shutdown(ctx)
 	}
+}
+
+func showAlreadyRunning(ip string, port int, noOpen bool) {
+	fmt.Println("========================================================")
+	fmt.Println("  《光源》互动课堂已经在运行了，不用再开一个。")
+	if port > 0 {
+		fmt.Printf("  教师一体机大屏：http://%s:%d/teacher\n", ip, port)
+		fmt.Printf("  学生平板答题页：http://%s:%d\n", ip, port)
+	}
+	fmt.Println("========================================================")
+	if noOpen || port <= 0 {
+		fmt.Println("  （-no-open 或正在启动：不打开浏览器）本窗口 3 秒后自动关闭。")
+		return
+	}
+	fmt.Println("  已为你打开大屏页面，本窗口 3 秒后自动关闭。")
+	_ = server.OpenBrowser(fmt.Sprintf("http://127.0.0.1:%d/teacher", port))
+}
+
+// portRange is the range actually used for listening and for the
+// already-running probe.  An explicit -port disables the 8100-8110 fallback.
+func portRange(portFlag int) (int, int) {
+	if portFlag > 0 {
+		return portFlag, portFlag
+	}
+	return 8100, 8110
+}
+
+// bindAndProbe binds the first free port in [low, high] and only then looks
+// for an existing classroom.  The probe is injected for tests.
+func bindAndProbe(low, high int, noSingle bool, probe func(int, int) (string, int)) (net.Listener, int, string, int, error) {
+	ln, port, err := server.ListenHTTP(low, high)
+	if err != nil {
+		return nil, 0, "", 0, err
+	}
+	if noSingle {
+		return ln, port, "", 0, nil
+	}
+	// Our own listener is bound but not serving yet, so skip it while
+	// probing.  This also avoids a needless 500ms client timeout.
+	kind, other := "", 0
+	if port > low {
+		kind, other = probe(low, port-1)
+	}
+	if kind == "" && port < high {
+		kind, other = probe(port+1, high)
+	}
+	if kind != "" {
+		ln.Close()
+		return nil, port, kind, other, nil
+	}
+	return ln, port, "", 0, nil
 }
 
 func executableDir() string {

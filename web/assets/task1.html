@@ -147,6 +147,8 @@ body{
   .pool > .thing{width:var(--pw,auto);height:var(--ph,100%);aspect-ratio:4/3;justify-self:center;align-self:center;max-width:100%;}
   .thing{position:relative;overflow:hidden;padding:0;min-width:0;min-height:0;cursor:pointer;user-select:none;touch-action:none;-webkit-touch-callout:none;transition:.12s;}
   .thing img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;}
+  /* 闪电/篝火的原图四角带白底，按图片比例裁成圆角后白角不再露出 */
+  .thing img.mask-corners{clip-path:inset(0 round 8% / 10%);}
   .thing:hover{background:rgba(34,54,84,.96);}
   .thing.sel{border-color:#5B8FF0;box-shadow:0 0 0 3px rgba(47,111,237,.35);}
   .thing.drag{opacity:.3;}
@@ -588,7 +590,7 @@ body{
     try { window.scrollTo(0, 0); } catch (e) {}
     // 通知外面（教师大屏 / 学生平板）现在停在第几页：大屏据此换顶部引导句，平板据此显示提示语
     try {
-      if (window.parent !== window) window.parent.postMessage({ type: 'task1-page', page: n }, '*');
+      if (window.parent !== window) window.parent.postMessage({ type: 'task1-page', page: n }, location.origin);
     } catch (e) {}
   }
   nextBtn.addEventListener('click', function () { goPage(2); });
@@ -667,6 +669,7 @@ body{
       c.dataset.id = d.id; c.tabIndex = 0; c.setAttribute('role', 'button');
       c.setAttribute('aria-label', d.nm);
       var im = document.createElement('img'); im.src = IMG[d.img || d.id]; im.alt = d.nm; im.draggable = false;
+      if (d.id === 'lightning' || d.id === 'bonfire') im.className = 'mask-corners';  // 裁掉原图四角白底
       c.appendChild(im);
       c.addEventListener('click', function (e) {
         e.stopPropagation();
@@ -737,7 +740,7 @@ body{
         if (ghost) {
           ghost.remove(); ghost = null;
           if (!cancelled) {
-            S._ignoreClickUntil = Date.now() + 120;  // 拖拽结束后 render 会换掉节点，吞掉随之而来的 click
+            S._ignoreClickUntil = Date.now() + 400;  // 拖拽结束后 render 会换掉节点，吞掉触屏延迟到达的 click
             var w = hit2(e.clientX, e.clientY);
             if (w) place(id, w);
             else if (inPool(e.clientX, e.clientY)) remove(id);
@@ -747,6 +750,13 @@ body{
       }
       card.addEventListener('pointerup', function (e) { finish(e, false); });
       card.addEventListener('pointercancel', function (e) { finish(e, true); });
+      // 系统强制收回指针捕获（来电、手势导航、浏览器失焦）时也要收尾，否则影子图会卡在页面上
+      card.addEventListener('lostpointercapture', function (e) { finish(e, true); });
+      // 没有捕获成功（旧浏览器 / 捕获被拒）时的兜底：指针移出卡片就结束拖动
+      card.addEventListener('pointerleave', function (e) {
+        if (card.hasPointerCapture && card.hasPointerCapture(e.pointerId)) return;
+        finish(e, true);
+      });
     }
 
     function hot(w) { for (var k in zones) zones[k].classList.toggle('hot', w === k); }

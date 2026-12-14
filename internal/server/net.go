@@ -26,6 +26,10 @@ func ListenHTTP(low, high int) (net.Listener, int, error) {
 	for p := low; p <= high; p++ {
 		ln, err := net.Listen("tcp4", fmt.Sprintf("0.0.0.0:%d", p))
 		if err == nil {
+			if p == 0 {
+				// Ask the OS for a free port (used by tests).
+				p = ln.Addr().(*net.TCPAddr).Port
+			}
 			return ln, p, nil
 		}
 		lastErr = err
@@ -65,13 +69,11 @@ func FindRunning(low, high int) (string, int) {
 
 // virtualIfaceMarkers match adapter names created by VMs, containers and
 // VPNs.  Their addresses look like normal LAN addresses but a tablet on the
-// classroom Wi-Fi or phone hotspot cannot reach them.  This is the main
-// reason a QR code points at an address that no student device can open,
-// especially on Windows machines with VMware/VirtualBox/Hyper-V/WSL.
+// classroom Wi-Fi or phone hotspot cannot reach them.
 var virtualIfaceMarkers = []string{
 	"vmnet", "vmware", "vbox", "virtualbox", "vethernet", "hyper-v", "wsl",
 	"docker", "br-", "veth", "utun", "tailscale", "zerotier", "tap", "tun",
-	"awdl", "llw", "vnic", "parallels",
+	"awdl", "llw", "vnic", "parallels", "wireguard", "hamachi", "ppp", "ipsec",
 }
 
 func isVirtualIface(name string) bool {
@@ -82,6 +84,50 @@ func isVirtualIface(name string) bool {
 		}
 	}
 	return false
+}
+
+// lanIface is the subset of net.Interface used by LANIPs, kept as a plain
+// struct so the selection rules can be unit tested with synthetic interfaces.
+type lanIface struct {
+	name     string
+	up       bool
+	loopback bool
+	ips      []net.IP
+}
+
+// LANIPs returns IPv4 addresses that other classroom devices can reach.  The
+// default-route address comes first; virtual adapters are used only when no
+// physical address exists.
+func LANIPs() []string {
+	return lanIPsFrom(collectLANInterfaces(), defaultRouteIP())
+}
+
+func collectLANInterfaces() []lanIface {
+	ifaces, err := net.Interfaces()
+	if err != nil {
+		return nil
+	}
+	out := make([]lanIface, 0, len(ifaces))
+	for _, iface := range ifaces {
+		li := lanIface{
+			name:     iface.Name,
+			up:       iface.Flags&net.FlagUp != 0,
+			loopback: iface.Flags&net.FlagLoopback != 0,
+		}
+		addrs, err := iface.Addrs()
+		if err != nil {
+			continue
+		}
+		for _, a := range addrs {
+			if ipnet, ok := a.(*net.IPNet); ok {
+				if ip := ipnet.IP.To4(); ip != nil {
+					li.ips = append(li.ips, ip)
+				}
+			}
+		}
+		out = append(out, li)
+	}
+	return out
 }
 
 // defaultRouteIP asks the kernel which local address it would use to reach
@@ -104,61 +150,55 @@ func defaultRouteIP() string {
 	return ip.String()
 }
 
-// LANIPs returns IPv4 addresses that other classroom devices can reach,
-// most likely first.  The default-route address of the current network is
-// preferred, then other physical private addresses; virtual adapters and
-// public addresses are kept only as a last resort.
-func LANIPs() []string {
+func lanIPsFrom(ifaces []lanIface, primary string) []string {
 	type entry struct {
-		ip    string
-		score int
+		ip      string
+		score   int
+		virtual bool
 	}
 	var found []entry
-	primary := defaultRouteIP()
-	ifaces, err := net.Interfaces()
-	if err != nil {
-		if primary != "" {
-			return []string{primary}
-		}
-		return []string{"127.0.0.1"}
-	}
 	for _, iface := range ifaces {
-		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
+		if !iface.up || iface.loopback {
 			continue
 		}
-		virtual := isVirtualIface(iface.Name)
-		addrs, err := iface.Addrs()
-		if err != nil {
-			continue
-		}
-		for _, a := range addrs {
-			ipnet, ok := a.(*net.IPNet)
-			if !ok {
-				continue
-			}
-			ip := ipnet.IP.To4()
+		virtual := isVirtualIface(iface.name)
+		for _, raw := range iface.ips {
+			ip := raw.To4()
 			if ip == nil || ip.IsLoopback() || ip.IsLinkLocalUnicast() {
 				continue
 			}
 			s := ip.String()
-			score := 30 // routable, but not a classroom LAN address
+			score := 3
 			switch {
-			case virtual:
-				score = 40
-			case s == primary && ip.IsPrivate():
-				score = 0 // the address the OS uses to reach the hotspot
-			case ip.IsPrivate():
-				score = 10
 			case s == primary:
-				score = 20
+				score = 0 // the address the OS uses to reach the hotspot
+			case !virtual && ip.IsPrivate():
+				score = 1
+			case !virtual:
+				score = 2
 			}
-			found = append(found, entry{ip: s, score: score})
+			found = append(found, entry{ip: s, score: score, virtual: virtual})
 		}
 	}
-	sort.SliceStable(found, func(i, j int) bool { return found[i].score < found[j].score })
+	sort.SliceStable(found, func(i, j int) bool {
+		if found[i].virtual != found[j].virtual {
+			return !found[i].virtual
+		}
+		return found[i].score < found[j].score
+	})
 	seen := map[string]bool{}
 	out := make([]string, 0, len(found))
+	hasPhysical := false
 	for _, e := range found {
+		if !e.virtual {
+			hasPhysical = true
+			break
+		}
+	}
+	for _, e := range found {
+		if e.virtual && hasPhysical {
+			continue
+		}
 		if !seen[e.ip] {
 			seen[e.ip] = true
 			out = append(out, e.ip)
@@ -178,8 +218,12 @@ func EnsureCert(dataDir string, ips []string) (certPath, keyPath string, err err
 	}
 	certPath = filepath.Join(dataDir, "cast-cert.pem")
 	keyPath = filepath.Join(dataDir, "cast-key.pem")
-	if _, err := tls.LoadX509KeyPair(certPath, keyPath); err == nil {
-		return certPath, keyPath, nil
+	if cert, err := tls.LoadX509KeyPair(certPath, keyPath); err == nil {
+		if certCoversIPs(cert, ips) {
+			return certPath, keyPath, nil
+		}
+		// The LAN address changed (DHCP/new network); regenerate so the SAN
+		// matches the address students will actually use.
 	}
 
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
@@ -224,6 +268,37 @@ func EnsureCert(dataDir string, ips []string) (certPath, keyPath string, err err
 		return "", "", err
 	}
 	return certPath, keyPath, nil
+}
+
+// certCoversIPs reports whether an existing certificate's SAN already covers
+// localhost and every requested address.
+func certCoversIPs(cert tls.Certificate, ips []string) bool {
+	if len(cert.Certificate) == 0 {
+		return false
+	}
+	leaf, err := x509.ParseCertificate(cert.Certificate[0])
+	if err != nil {
+		return false
+	}
+	want := []net.IP{net.ParseIP("127.0.0.1"), net.ParseIP("::1")}
+	for _, s := range ips {
+		if ip := net.ParseIP(s); ip != nil {
+			want = append(want, ip)
+		}
+	}
+	for _, w := range want {
+		found := false
+		for _, have := range leaf.IPAddresses {
+			if have.Equal(w) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return false
+		}
+	}
+	return true
 }
 
 // StartHTTPS serves only the phone-casting surface on the first free port in

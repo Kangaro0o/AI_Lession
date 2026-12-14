@@ -13,6 +13,10 @@ import (
 const (
 	GroupMax = 15
 	SiteName = "bulb"
+	// SaveLimit is the number of "保存一次" snapshots kept per task/group.
+	// Older snapshots are dropped, but the response and /api/saves report it
+	// instead of silently losing them.
+	SaveLimit = 20
 )
 
 var Tasks = []string{"task1", "task2", "task3", "task4"}
@@ -75,6 +79,9 @@ type State struct {
 	Finished    bool                              `json:"finished"`
 	Round       int                               `json:"round"`
 	Rounds      map[string]map[string]*Submission `json:"rounds"`
+	// SaveDropped counts how many old snapshots were evicted per task#group
+	// because SaveLimit was reached.
+	SaveDropped map[string]int `json:"saveDropped,omitempty"`
 	// TaskPage is the current page (1-4) of the task1 (辨光) courseware,
 	// 0 when not in task1 or unknown.  Students follow this value.
 	TaskPage int `json:"taskPage"`
@@ -123,6 +130,9 @@ func (s *State) Normalize() {
 	}
 	if s.Rounds == nil {
 		s.Rounds = map[string]map[string]*Submission{}
+	}
+	if s.SaveDropped == nil {
+		s.SaveDropped = map[string]int{}
 	}
 	if s.ClassID <= 0 {
 		s.ClassID = 1
@@ -176,6 +186,10 @@ func (s State) Clone() State {
 			m[k] = &vv
 		}
 		c.Rounds[rk] = m
+	}
+	c.SaveDropped = make(map[string]int, len(s.SaveDropped))
+	for k, v := range s.SaveDropped {
+		c.SaveDropped[k] = v
 	}
 	return c
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/url"
@@ -39,7 +40,11 @@ func (s *Server) handleAPI(w http.ResponseWriter, r *http.Request) {
 		s.requireGet(w, r, func() { s.handleCastInfo(w, r) })
 	case "/api/cast/clear":
 		s.requirePost(w, r, func() {
-			_ = s.cst.Clear()
+			s.cst.SetAsk("stop")
+			if err := s.cst.Clear(); err != nil {
+				s.bad(w, r, http.StatusInternalServerError, "clear failed")
+				return
+			}
 			s.writeJSON(w, r, http.StatusOK, map[string]any{"ok": true})
 		})
 	case "/api/cast":
@@ -104,6 +109,13 @@ func (s *Server) requirePost(w http.ResponseWriter, r *http.Request, fn func()) 
 		return
 	}
 	fn()
+}
+
+// persistError reports a failed database write.  The manager has already
+// rolled the in-memory change back, so the request must not claim success.
+func (s *Server) persistError(w http.ResponseWriter, r *http.Request, err error) {
+	log.Printf("[错误] 保存课堂数据失败：%v", err)
+	s.writeJSON(w, r, http.StatusOK, map[string]any{"ok": false, "error": "persist"})
 }
 
 func (s *Server) handleAnnotAsk(w http.ResponseWriter, r *http.Request) {
@@ -180,11 +192,20 @@ func (s *Server) handleCastFrame(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleCastAsk(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet, http.MethodHead:
-		s.writeJSON(w, r, http.StatusOK, s.cst.Ask(r.UserAgent()))
+		q := r.URL.Query()
+		if !q.Has("after") {
+			s.writeJSON(w, r, http.StatusOK, s.cst.Ask(r.UserAgent()))
+			return
+		}
+		after, err := strconv.ParseInt(q.Get("after"), 10, 64)
+		if err != nil {
+			after = 0
+		}
+		s.writeJSON(w, r, http.StatusOK,
+			s.cst.AskSince(r.Context(), r.UserAgent(), after, s.cfg.CastAskWait))
 	case http.MethodPost:
 		payload, ok := readJSON(w, r)
 		if !ok {
-			s.bad(w, r, http.StatusBadRequest, "bad json")
 			return
 		}
 		action := strings.TrimSpace(asString(payload["action"]))
@@ -217,7 +238,6 @@ func (s *Server) handleCastUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	payload, ok := readJSON(w, r)
 	if !ok {
-		s.bad(w, r, http.StatusBadRequest, "bad json")
 		return
 	}
 	name, version, err := s.cst.StoreDataURL(asString(payload["data"]))
@@ -299,7 +319,6 @@ func (s *Server) handleHomework(w http.ResponseWriter, r *http.Request) {
 	case http.MethodPost:
 		payload, ok := readJSON(w, r)
 		if !ok {
-			s.bad(w, r, http.StatusBadRequest, "bad json")
 			return
 		}
 		view := s.mgr.View()
@@ -315,7 +334,10 @@ func (s *Server) handleHomework(w http.ResponseWriter, r *http.Request) {
 		if _, ok := payload["text"]; ok {
 			text = asString(payload["text"])
 		}
-		s.mgr.SetHomeworkAndInfo(text, &ci)
+		if err := s.mgr.SetHomeworkAndInfo(text, &ci); err != nil {
+			s.persistError(w, r, err)
+			return
+		}
 		s.writeJSON(w, r, http.StatusOK, map[string]any{
 			"ok": true, "homework": text,
 		})
@@ -331,7 +353,6 @@ func (s *Server) handlePick(w http.ResponseWriter, r *http.Request) {
 	}
 	payload, ok := readJSON(w, r)
 	if !ok {
-		s.bad(w, r, http.StatusBadRequest, "bad json")
 		return
 	}
 	group, err := state.NormalizeGroup(asString(payload["group"]))
@@ -340,7 +361,11 @@ func (s *Server) handlePick(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dev := strings.TrimSpace(asString(payload["dev"]))
-	ver, code := s.mgr.Pick(group, dev)
+	ver, code, err := s.mgr.Pick(group, dev)
+	if err != nil {
+		s.persistError(w, r, err)
+		return
+	}
 	switch code {
 	case "taken":
 		s.writeJSON(w, r, http.StatusOK, map[string]any{
@@ -362,7 +387,6 @@ func (s *Server) handleKick(w http.ResponseWriter, r *http.Request) {
 	}
 	payload, ok := readJSON(w, r)
 	if !ok {
-		s.bad(w, r, http.StatusBadRequest, "bad json")
 		return
 	}
 	group := strings.TrimSpace(asString(payload["group"]))
@@ -374,7 +398,11 @@ func (s *Server) handleKick(w http.ResponseWriter, r *http.Request) {
 		}
 		group = ng
 	}
-	ver := s.mgr.Kick(group)
+	ver, err := s.mgr.Kick(group)
+	if err != nil {
+		s.persistError(w, r, err)
+		return
+	}
 	s.writeJSON(w, r, http.StatusOK, map[string]any{"ok": true, "version": ver})
 }
 
@@ -385,11 +413,24 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 	}
 	payload, ok := readJSON(w, r)
 	if !ok {
-		s.writeJSON(w, r, http.StatusBadRequest, map[string]any{"ok": false, "error": "bad json"})
 		return
 	}
 	started := asBool(payload["started"], true)
-	ver := s.mgr.Start(started)
+	ver, err := s.mgr.Start(started)
+	if err != nil {
+		s.persistError(w, r, err)
+		return
+	}
+	if started {
+		// A new lesson invalidates the idempotent finish response.
+		s.finishMu.Lock()
+		s.finishDone = false
+		s.finishResult = nil
+		s.mu.Lock()
+		s.lastExportDir = ""
+		s.mu.Unlock()
+		s.finishMu.Unlock()
+	}
 	s.writeJSON(w, r, http.StatusOK, map[string]any{"ok": true, "started": started, "version": ver})
 }
 
@@ -400,11 +441,14 @@ func (s *Server) handlePause(w http.ResponseWriter, r *http.Request) {
 	}
 	payload, ok := readJSON(w, r)
 	if !ok {
-		s.bad(w, r, http.StatusBadRequest, "bad json")
 		return
 	}
 	paused := asBool(payload["paused"], true)
-	ver := s.mgr.Pause(paused)
+	ver, err := s.mgr.Pause(paused)
+	if err != nil {
+		s.persistError(w, r, err)
+		return
+	}
 	s.writeJSON(w, r, http.StatusOK, map[string]any{"ok": true, "paused": paused, "version": ver})
 }
 
@@ -415,7 +459,6 @@ func (s *Server) handleView(w http.ResponseWriter, r *http.Request) {
 	}
 	payload, ok := readJSON(w, r)
 	if !ok {
-		s.bad(w, r, http.StatusBadRequest, "bad json")
 		return
 	}
 	var view *string
@@ -425,6 +468,10 @@ func (s *Server) handleView(w http.ResponseWriter, r *http.Request) {
 	}
 	ver, err := s.mgr.SetView(view)
 	if err != nil {
+		if errors.Is(err, state.ErrPersist) {
+			s.persistError(w, r, err)
+			return
+		}
 		s.bad(w, r, http.StatusBadRequest, "bad view")
 		return
 	}
@@ -438,7 +485,6 @@ func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 	}
 	payload, ok := readJSON(w, r)
 	if !ok {
-		s.bad(w, r, http.StatusBadRequest, "bad json")
 		return
 	}
 	f, ok := number(payload["page"])
@@ -449,6 +495,10 @@ func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 	page := int(f)
 	ver, err := s.mgr.SetTaskPage(page)
 	if err != nil {
+		if errors.Is(err, state.ErrPersist) {
+			s.persistError(w, r, err)
+			return
+		}
 		s.bad(w, r, http.StatusBadRequest, "bad page")
 		return
 	}
@@ -462,11 +512,14 @@ func (s *Server) handleControl(w http.ResponseWriter, r *http.Request) {
 	}
 	payload, ok := readJSON(w, r)
 	if !ok {
-		s.bad(w, r, http.StatusBadRequest, "bad json")
 		return
 	}
 	accepting := asBool(payload["accepting"], true)
-	ver := s.mgr.Control(accepting)
+	ver, err := s.mgr.Control(accepting)
+	if err != nil {
+		s.persistError(w, r, err)
+		return
+	}
 	s.writeJSON(w, r, http.StatusOK, map[string]any{"ok": true, "accepting": accepting, "version": ver})
 }
 
@@ -477,14 +530,16 @@ func (s *Server) handleClear(w http.ResponseWriter, r *http.Request) {
 	}
 	payload, ok := readJSON(w, r)
 	if !ok {
-		s.bad(w, r, http.StatusBadRequest, "bad json")
 		return
 	}
 	task := asString(payload["task"])
 	if task == "" {
 		task = "all"
 	}
-	s.mgr.Clear(task)
+	if _, err := s.mgr.Clear(task); err != nil {
+		s.persistError(w, r, err)
+		return
+	}
 	s.writeJSON(w, r, http.StatusOK, map[string]any{"ok": true})
 }
 
@@ -495,7 +550,6 @@ func (s *Server) handleAnnot(w http.ResponseWriter, r *http.Request) {
 	}
 	payload, ok := readJSON(w, r)
 	if !ok {
-		s.bad(w, r, http.StatusBadRequest, "bad json")
 		return
 	}
 	op := asString(payload["op"])
@@ -522,7 +576,11 @@ func (s *Server) handleAnnot(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	seq, count := s.mgr.Annot(op, stroke)
+	seq, count, err := s.mgr.Annot(op, stroke)
+	if err != nil {
+		s.persistError(w, r, err)
+		return
+	}
 	s.writeJSON(w, r, http.StatusOK, map[string]any{"ok": true, "seq": seq, "count": count})
 }
 
@@ -537,7 +595,6 @@ func (s *Server) handleSave(w http.ResponseWriter, r *http.Request) {
 	}
 	payload, ok := readJSON(w, r)
 	if !ok {
-		s.bad(w, r, http.StatusBadRequest, "bad json")
 		return
 	}
 	task := strings.TrimSpace(asString(payload["task"]))
@@ -569,10 +626,14 @@ func (s *Server) handleSave(w http.ResponseWriter, r *http.Request) {
 	if layout == nil {
 		layout = []any{}
 	}
-	count, code, werr := s.mgr.SaveSnapshotWithShot(task, group, state.Save{
-		Shot: shot, Layout: layout, Time: asString(payload["time"]),
+	result, code, werr := s.mgr.SaveSnapshotWithShot(task, group, state.Save{
+		Layout: layout, Time: asString(payload["time"]),
 	}, write)
 	if werr != nil {
+		if errors.Is(werr, state.ErrPersist) {
+			s.persistError(w, r, werr)
+			return
+		}
 		s.bad(w, r, http.StatusBadRequest, "bad shot")
 		return
 	}
@@ -580,7 +641,10 @@ func (s *Server) handleSave(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, r, http.StatusOK, map[string]any{"ok": false, "error": code})
 		return
 	}
-	s.writeJSON(w, r, http.StatusOK, map[string]any{"ok": true, "count": count})
+	s.writeJSON(w, r, http.StatusOK, map[string]any{
+		"ok": true, "count": result.Count, "limit": result.Limit,
+		"dropped": result.Dropped, "droppedTotal": result.DroppedTotal,
+	})
 }
 
 func (s *Server) handleSubmit(w http.ResponseWriter, r *http.Request) {
@@ -594,7 +658,6 @@ func (s *Server) handleSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 	payload, ok := readJSON(w, r)
 	if !ok {
-		s.bad(w, r, http.StatusBadRequest, "bad json")
 		return
 	}
 	task := strings.TrimSpace(asString(payload["task"]))
@@ -631,10 +694,14 @@ func (s *Server) handleSubmit(w http.ResponseWriter, r *http.Request) {
 		layout = []any{}
 	}
 	ver, code, obsolete, werr := s.mgr.SubmitWithShot(state.Submission{
-		Group: group, Task: task, Answer: answer, Shot: shot,
+		Group: group, Task: task, Answer: answer,
 		Layout: layout, Time: asString(payload["time"]),
 	}, write)
 	if werr != nil {
+		if errors.Is(werr, state.ErrPersist) {
+			s.persistError(w, r, werr)
+			return
+		}
 		s.bad(w, r, http.StatusBadRequest, "bad shot")
 		return
 	}
@@ -668,13 +735,17 @@ func (s *Server) handleSaves(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	st := s.mgr.State()
+	key := task + "#" + group
 	items := []map[string]any{}
-	for i, save := range st.Saves[task+"#"+group] {
+	for i, save := range st.Saves[key] {
 		items = append(items, map[string]any{
 			"i": i, "time": save.Time, "has": save.Shot != "" || save.ShotPath != "",
 		})
 	}
-	s.writeJSON(w, r, http.StatusOK, map[string]any{"ok": true, "items": items})
+	s.writeJSON(w, r, http.StatusOK, map[string]any{
+		"ok": true, "items": items, "limit": state.SaveLimit,
+		"dropped": st.SaveDropped[key],
+	})
 }
 
 // canonicalQueryGroup normalises ?g= for the read-only snapshot endpoints.
@@ -691,7 +762,15 @@ func (s *Server) handleSaveShot(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, r, http.StatusNotFound, map[string]any{"ok": false, "error": "no shot"})
 		return
 	}
-	idx, _ := strconv.Atoi(q.Get("i"))
+	idx := 0
+	if raw := q.Get("i"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil {
+			s.bad(w, r, http.StatusBadRequest, "bad i")
+			return
+		}
+		idx = n
+	}
 	st := s.mgr.State()
 	list := st.Saves[task+"#"+group]
 	if idx < 0 || idx >= len(list) {
@@ -699,7 +778,7 @@ func (s *Server) handleSaveShot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	save := list[idx]
-	data, ct, err := s.loadImage(save.ShotPath, save.Shot)
+	data, ct, err := s.loadImage(save.ShotPath)
 	if err != nil {
 		s.writeJSON(w, r, http.StatusNotFound, map[string]any{"ok": false, "error": "no shot"})
 		return
@@ -724,7 +803,7 @@ func (s *Server) handleShot(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, r, http.StatusNotFound, map[string]any{"ok": false, "error": "no shot"})
 		return
 	}
-	data, ct, err := s.loadImage(rec.ShotPath, rec.Shot)
+	data, ct, err := s.loadImage(rec.ShotPath)
 	if err != nil {
 		s.writeJSON(w, r, http.StatusNotFound, map[string]any{"ok": false, "error": "no shot"})
 		return
@@ -732,21 +811,14 @@ func (s *Server) handleShot(w http.ResponseWriter, r *http.Request) {
 	writeImage(w, r, data, ct)
 }
 
-func (s *Server) loadImage(shotPath, dataURL string) ([]byte, string, error) {
-	if shotPath != "" {
-		data, ct, err := s.readStored(shotPath)
-		if err == nil {
-			return data, ct, nil
-		}
+// loadImage always reads the stored file.  Screenshots are no longer kept as
+// base64 data URLs in memory, so a restart or a removed file correctly 404s
+// instead of serving a stale in-memory copy.
+func (s *Server) loadImage(shotPath string) ([]byte, string, error) {
+	if shotPath == "" {
+		return nil, "", errors.New("no shot")
 	}
-	if dataURL != "" {
-		data, ext, err := media.DecodeDataURL(dataURL)
-		if err != nil {
-			return nil, "", err
-		}
-		return data, mimeFor("x" + ext), nil
-	}
-	return nil, "", errors.New("no shot")
+	return s.readStored(shotPath)
 }
 
 func (s *Server) storedPath(rel string) (string, error) {
