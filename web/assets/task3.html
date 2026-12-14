@@ -505,7 +505,7 @@
   var heated = false;          // 钢丝是否已经红热
   var heatTimer = null;        // 完成连接后等待发热的计时器
   // 只采样导线中段（去掉两端夹头连接处与端点附近），夹头一吸上不会被误判成“埋线”。
-  // 中段里约 8%（3 个采样点）落在沙盘范围内，且用户确实拖过中段，才算完成“埋线”。
+  // 中段里约 8%（3 个采样点）落在沙盘范围内，且用户确实拖过中段，记为“埋线”（仅作内部状态，不参与完成判定）。
   var BURIED_MIN = 0.08;
   var BURIED_T0 = 0.18, BURIED_T1 = 0.82;
   var HEAT_DELAY = 3000;       // 完成连接后多久开始发热
@@ -1070,7 +1070,8 @@
       });
     });
     var steelOnSand = inSand(steel.x, steel.y);
-    // 两条红色导线都要由用户拖动中段进入沙盘范围
+    // 导线已画在沙盘上层，拖动中段只是可选调整走线，不再要求拖入沙盘范围才算完成。
+    // buried 保留为内部字段（getAnswer 对外输出），不参与完成判定。
     var buried = conns.every(isBuried);
     return {
       connOK: connOK,
@@ -1082,7 +1083,7 @@
 
   function computeComplete() {
     var c = conditions();
-    return c.connOK && c.bothTerminals && c.steelOnSand && c.buried;
+    return c.connOK && c.bothTerminals && c.steelOnSand;
   }
 
   /* 底部提示具体缺哪一步，而不是只说“继续调整” */
@@ -1091,7 +1092,6 @@
     if (!c.bothTerminals) return '把两根夹线分别接到电池盒两端';
     if (!c.connOK) return '每根夹线要一头接电池盒、一头夹钢丝';
     if (!c.steelOnSand) return '把钢丝放到沙盘上';
-    if (!c.buried) return '把红色导线搭到沙盘上';
     return '';
   }
 
@@ -1103,7 +1103,7 @@
   function updateStatus() {
     complete = computeComplete();
 
-    // 正确连接并埋好线后，等待几秒让钢丝发热
+    // 正确连接后，等待几秒让钢丝发热
     if (complete) {
       if (!heated && !heatTimer) {
         heatTimer = setTimeout(function () {
