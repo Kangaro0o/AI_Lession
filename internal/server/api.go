@@ -305,7 +305,8 @@ func (s *Server) handleInfo(w http.ResponseWriter, r *http.Request) {
 		"version": 1, "port": port, "ip": ip, "cast": true,
 		"castFrame": "/api/castFrame", "castInfo": "/api/castInfo",
 		"http": view.StudentURL, "https": s.httpsURLValue(), "apk": "/cast.apk",
-		"token": "", "ips": LANIPs(), "httpsPort": httpsPort, "origin": origin,
+		"scanApk": "/scan.apk",
+		"token":   "", "ips": LANIPs(), "httpsPort": httpsPort, "origin": origin,
 	})
 }
 

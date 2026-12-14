@@ -135,6 +135,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.handleQR(w, r)
 	case p == "/cast.apk":
 		s.handleAPK(w, r)
+	case p == "/scan.apk":
+		s.handleScanAPK(w, r)
 	case strings.HasPrefix(p, "/api/"):
 		s.handleAPI(w, r)
 	default:
@@ -220,6 +222,18 @@ func (s *Server) handleAPK(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "public, max-age=3600")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	serveEmbedded(w, r, s.cfg.WebFS, "assets/cast-app.apk")
+}
+
+func (s *Server) handleScanAPK(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	w.Header().Set("Content-Type", "application/vnd.android.package-archive")
+	w.Header().Set("Content-Disposition", `attachment; filename="scan.apk"`)
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	serveEmbedded(w, r, s.cfg.WebFS, "assets/scan-app.apk")
 }
 
 func (s *Server) handleQR(w http.ResponseWriter, r *http.Request) {

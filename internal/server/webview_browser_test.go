@@ -349,7 +349,8 @@ func TestLegacyFlexGapProbeAndFallbackBehavior(t *testing.T) {
 	assertGapsDisabled(t, "legacy task1 pfootmid", task1Gap)
 	assertGap(t, "legacy task1 pfootmid", task1Gap, 10)
 
-	// 4. task3.html (通电) inside simulated old engine: bar and shell fallback spacing recovers.
+	// 4. task3.html (通电) inside simulated old engine: page still boots without the
+	// removed in-page title/status, and the enlarged 16:9 frame stays inside the viewport.
 	legacyTask3 := newCDPPage(t, port)
 	legacyTask3.addInitScript(t, legacyGapSim)
 	legacyTask3.navigate(t, ts.URL+"/assets/task3.html?mini=1")
@@ -358,24 +359,49 @@ func TestLegacyFlexGapProbeAndFallbackBehavior(t *testing.T) {
 		t.Fatalf("task3 no-flex-gap was not added under simulated old engine: %q", cls)
 	}
 	legacyTask3.eval(t, disableRealGaps)
-	var barGap gapResult
+	var task3Layout struct {
+		ResetVisible bool    `json:"resetVisible"`
+		RemovedNodes int     `json:"removedNodes"`
+		Left         float64 `json:"left"`
+		Top          float64 `json:"top"`
+		Width        float64 `json:"width"`
+		Height       float64 `json:"height"`
+		VW           float64 `json:"vw"`
+		VH           float64 `json:"vh"`
+		ScrollW      float64 `json:"scrollW"`
+		ScrollH      float64 `json:"scrollH"`
+	}
 	legacyTask3.evalJSON(t, `(function(){
-	  var k=Array.prototype.filter.call(document.querySelectorAll('.bar > *'),function(e){return getComputedStyle(e).display!=='none';});
-	  var p=k[0].parentNode, cs=getComputedStyle(p);
-	  var sel=p.tagName.toLowerCase()+(p.id?'#'+p.id:'')+(p.className?'.'+String(p.className).trim().split(/\s+/).join('.'):'');
-	  return {gap:k[1].getBoundingClientRect().left-k[0].getBoundingClientRect().right, count:k.length, parent:sel, columnGap:cs.columnGap, rowGap:cs.rowGap};
-	})()`, &barGap)
-	assertGapsDisabled(t, "legacy task3 bar", barGap)
-	assertGap(t, "legacy task3 bar", barGap, 14)
-	var shellGap gapResult
-	legacyTask3.evalJSON(t, `(function(){
-	  var barEl=document.querySelector('.bar');
-	  var bar=barEl.getBoundingClientRect();
-	  var frame=document.querySelector('.frame').getBoundingClientRect();
-	  var p=barEl.parentNode, cs=getComputedStyle(p);
-	  var sel=p.tagName.toLowerCase()+(p.id?'#'+p.id:'')+(p.className?'.'+String(p.className).trim().split(/\s+/).join('.'):'');
-	  return {gap:frame.top-bar.bottom, count:2, parent:sel, columnGap:cs.columnGap, rowGap:cs.rowGap};
-	})()`, &shellGap)
-	assertGapsDisabled(t, "legacy task3 shell", shellGap)
-	assertGap(t, "legacy task3 shell", shellGap, 8)
+	  var r=document.getElementById('resetBtn').getBoundingClientRect();
+	  var f=document.querySelector('.frame').getBoundingClientRect();
+	  return {
+	    resetVisible: r.width>0 && r.height>0 && getComputedStyle(document.getElementById('resetBtn')).display!=='none',
+	    removedNodes: document.querySelectorAll('.ttl, .foot, #status, .status').length,
+	    left: f.left, top: f.top, width: f.width, height: f.height,
+	    vw: innerWidth, vh: innerHeight,
+	    scrollW: document.documentElement.scrollWidth, scrollH: document.documentElement.scrollHeight
+	  };
+	})()`, &task3Layout)
+	if !task3Layout.ResetVisible {
+		t.Fatal("task3 reset button is not visible under simulated old engine")
+	}
+	if task3Layout.RemovedNodes != 0 {
+		t.Fatalf("task3 still renders removed title/status nodes: %d", task3Layout.RemovedNodes)
+	}
+	if ratio := task3Layout.Width / task3Layout.Height; ratio < 16.0/9-0.02 || ratio > 16.0/9+0.02 {
+		t.Fatalf("task3 frame aspect ratio = %.4f, want 16:9", ratio)
+	}
+	if task3Layout.Left < -0.5 || task3Layout.Top < -0.5 ||
+		task3Layout.Left+task3Layout.Width > task3Layout.VW+0.5 ||
+		task3Layout.Top+task3Layout.Height > task3Layout.VH+0.5 {
+		t.Fatalf("task3 frame overflows viewport: %+v", task3Layout)
+	}
+	if task3Layout.ScrollW > task3Layout.VW+0.5 || task3Layout.ScrollH > task3Layout.VH+0.5 {
+		t.Fatalf("task3 page scrolls: %+v", task3Layout)
+	}
+	if cx, cy := task3Layout.Left+task3Layout.Width/2, task3Layout.Top+task3Layout.Height/2; cx < task3Layout.VW/2-1.5 || cx > task3Layout.VW/2+1.5 ||
+		cy < task3Layout.VH/2-1.5 || cy > task3Layout.VH/2+1.5 {
+		t.Fatalf("task3 frame is not centered: center=(%.1f,%.1f) viewport=(%.1f,%.1f) layout=%+v", cx, cy, task3Layout.VW, task3Layout.VH, task3Layout)
+	}
+
 }

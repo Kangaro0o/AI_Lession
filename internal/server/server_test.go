@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
@@ -126,6 +127,7 @@ func TestStaticRoutesMIMEAndRange(t *testing.T) {
 		"/assets/task3_setup.jpg": "image/jpeg",
 		"/assets/night.mp4":       "video/mp4",
 		"/cast.apk":               "application/vnd.android.package-archive",
+		"/scan.apk":               "application/vnd.android.package-archive",
 		"/qr.svg":                 "image/svg+xml",
 	}
 	for p, want := range cases {
@@ -1028,6 +1030,33 @@ func TestHTTPSOnlyCastingSurface(t *testing.T) {
 	if resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("https should restrict /api/state: %d", resp.StatusCode)
 	}
+	for _, restricted := range []string{"/teacher", "/student.html", "/api/info", "/scan-app.apk"} {
+		resp, err = client.Get(fmt.Sprintf("https://127.0.0.1:%d%s", port, restricted))
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusNotFound {
+			t.Fatalf("https should restrict %s: %d", restricted, resp.StatusCode)
+		}
+	}
+	// /scan.apk is on the HTTPS whitelist like /cast.apk: full download must work.
+	wantScan, err := web.FS.ReadFile("assets/scan-app.apk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err = client.Get(fmt.Sprintf("https://127.0.0.1:%d/scan.apk", port))
+	if err != nil {
+		t.Fatal(err)
+	}
+	scanBody, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 200 {
+		t.Fatalf("https scan.apk: %d", resp.StatusCode)
+	}
+	if !bytes.Equal(scanBody, wantScan) || !bytes.HasPrefix(scanBody, []byte("PK")) {
+		t.Fatalf("https scan.apk body mismatch: got %d bytes, want %d", len(scanBody), len(wantScan))
+	}
 	// The browser cast page uploads photos through /api/cast over HTTPS.
 	upBody, _ := json.Marshal(map[string]any{"name": "p.jpg", "data": imageDataURL(400)})
 	resp, err = client.Post(fmt.Sprintf("https://127.0.0.1:%d/api/cast", port), "application/json", bytes.NewReader(upBody))
@@ -1232,5 +1261,193 @@ func TestAPKHeaders(t *testing.T) {
 	b, _ := io.ReadAll(resp.Body)
 	if len(b) < 1000 || !bytes.HasPrefix(b, []byte("PK")) {
 		t.Fatalf("not an apk: len=%d", len(b))
+	}
+}
+
+func TestScanAPKHeaders(t *testing.T) {
+	_, ts, _ := newTestServer(t)
+	want, err := web.FS.ReadFile("assets/scan-app.apk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const wantDisp = `attachment; filename="scan.apk"`
+	const wantType = "application/vnd.android.package-archive"
+
+	resp, err := http.Get(ts.URL + "/scan.apk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		t.Fatalf("GET /scan.apk status %d", resp.StatusCode)
+	}
+	if got := resp.Header.Get("Content-Type"); got != wantType {
+		t.Fatalf("Content-Type %q, want %q", got, wantType)
+	}
+	if got := resp.Header.Get("Content-Disposition"); got != wantDisp {
+		t.Fatalf("Content-Disposition %q, want %q", got, wantDisp)
+	}
+	b, _ := io.ReadAll(resp.Body)
+	if len(b) != len(want) {
+		t.Fatalf("GET /scan.apk body length %d, want %d", len(b), len(want))
+	}
+	if !bytes.Equal(b, want) || !bytes.HasPrefix(b, []byte("PK")) {
+		t.Fatalf("GET /scan.apk body does not match embedded assets/scan-app.apk")
+	}
+
+	head, err := http.Head(ts.URL + "/scan.apk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	head.Body.Close()
+	if head.StatusCode != 200 {
+		t.Fatalf("HEAD /scan.apk status %d", head.StatusCode)
+	}
+	if got := head.Header.Get("Content-Type"); got != wantType {
+		t.Fatalf("HEAD Content-Type %q, want %q", got, wantType)
+	}
+	if got := head.Header.Get("Content-Disposition"); got != wantDisp {
+		t.Fatalf("HEAD Content-Disposition %q, want %q", got, wantDisp)
+	}
+	if got := head.Header.Get("Content-Length"); got != fmt.Sprint(len(want)) {
+		t.Fatalf("HEAD Content-Length %q, want %d", got, len(want))
+	}
+}
+
+func TestEmbeddedAPKMatchesArchive(t *testing.T) {
+	pairs := []struct {
+		embedded string
+		archive  string
+		sha256   string
+	}{
+		{"assets/scan-app.apk", "扫一扫.apk", "97455b2a2267aa0777d06011804801492b8c410523f173a410e31c2b00749540"},
+		{"assets/cast-app.apk", "课堂投屏手机.apk", "ede4d06a8670609cd301e73a1a5c9a695c94071b1ef139d27fffb6ff8de3e0bf"},
+	}
+	for _, p := range pairs {
+		embedded, err := web.FS.ReadFile(p.embedded)
+		if err != nil {
+			t.Fatalf("read embedded %s: %v", p.embedded, err)
+		}
+		archivePath := filepath.Join("..", "..", "apk", p.archive)
+		archive, err := os.ReadFile(archivePath)
+		if err != nil {
+			t.Fatalf("read archive %s: %v", archivePath, err)
+		}
+		if !bytes.Equal(embedded, archive) {
+			t.Fatalf("%s is not byte-identical to apk/%s", p.embedded, p.archive)
+		}
+		sum := fmt.Sprintf("%x", sha256.Sum256(embedded))
+		if sum != p.sha256 {
+			t.Fatalf("%s sha256 = %s, want %s", p.embedded, sum, p.sha256)
+		}
+	}
+}
+
+func TestAPKInfoFields(t *testing.T) {
+	_, ts, _ := newTestServer(t)
+	info := getJSON(t, ts, "/api/info")
+	if info["scanApk"] != "/scan.apk" {
+		t.Fatalf("/api/info scanApk = %v, want /scan.apk", info["scanApk"])
+	}
+	if info["apk"] != "/cast.apk" {
+		t.Fatalf("/api/info apk = %v, want /cast.apk", info["apk"])
+	}
+	cast := getJSON(t, ts, "/api/castInfo")
+	if _, exists := cast["scanApk"]; exists {
+		t.Fatalf("/api/castInfo must not expose scanApk: %v", cast)
+	}
+	if cast["apk"] != "/cast.apk" {
+		t.Fatalf("/api/castInfo apk = %v, want /cast.apk", cast["apk"])
+	}
+}
+
+func TestAPKDownloadEntryPoints(t *testing.T) {
+	teacher := readWebAsset(t, "teacher.html")
+	qrStart := strings.Index(teacher, `<div class="qr-layer" id="qrLayer">`)
+	if qrStart < 0 {
+		t.Fatal("cannot locate #qrLayer in teacher.html")
+	}
+	qrEnd := strings.Index(teacher[qrStart:], `<div class="t-head">`)
+	if qrEnd < 0 {
+		t.Fatal("cannot locate end of #qrLayer in teacher.html")
+	}
+	qrLayer := teacher[qrStart : qrStart+qrEnd]
+	if !strings.Contains(qrLayer, `学生打不开？装「扫一扫」App 扫这个码：<a href="/scan.apk">下载 APK</a>`) {
+		t.Fatalf("teacher #qrLayer missing scan app download line:\n%s", qrLayer)
+	}
+
+	student := readWebAsset(t, "student.html")
+	footStart := strings.Index(student, `class="stu-foot"`)
+	if footStart < 0 {
+		t.Fatal("student.html missing footer entry")
+	}
+	foot := student[footStart:]
+	if !strings.Contains(foot, `href="/scan.apk"`) || !strings.Contains(foot, `下载「扫一扫」App`) {
+		t.Fatalf("student.html footer missing scan app download link")
+	}
+
+	// Existing teacher cast-layer download link stays on /cast.apk.
+	if !strings.Contains(teacher, `id="castApkLink" href="/cast.apk"`) {
+		t.Fatal("teacher #castApkLink regressed")
+	}
+}
+
+// Drives real headless Chrome to confirm both page entries are visible and
+// clickable (the student footer must sit above the initial group-pick mask).
+func TestScanAPKPageLinksClickable(t *testing.T) {
+	port := startHeadlessChrome(t)
+	_, ts, _ := newTestServer(t)
+
+	teacher := newCDPPage(t, port)
+	teacher.navigate(t, ts.URL+"/teacher")
+	teacher.waitFor(t, `document.readyState==='complete' && !!document.querySelector('#homeQrBtn')`)
+	teacher.eval(t, `document.querySelector('#homeQrBtn').click()`)
+	teacher.waitFor(t, `document.querySelector('#qrLayer').classList.contains('show')`)
+	var link struct {
+		Href  string  `json:"href"`
+		Text  string  `json:"text"`
+		W     float64 `json:"w"`
+		H     float64 `json:"h"`
+		Click bool    `json:"click"`
+	}
+	teacher.evalJSON(t, `(function(){
+	  var a=document.querySelector('#qrLayer .qr-big-app a');
+	  if(!a) return {href:'',text:'',w:0,h:0,click:false};
+	  var r=a.getBoundingClientRect();
+	  var hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+	  return {href:a.getAttribute('href'),text:a.parentNode.textContent,
+	          w:r.width,h:r.height,click:!!hit && (hit===a || a.contains(hit))};
+	})()`, &link)
+	if link.Href != "/scan.apk" || !link.Click || link.W < 1 || link.H < 1 {
+		t.Fatalf("teacher #qrLayer scan link not visible/clickable: %+v", link)
+	}
+	if !strings.Contains(link.Text, "学生打不开？装「扫一扫」App 扫这个码：") || !strings.Contains(link.Text, "下载 APK") {
+		t.Fatalf("teacher #qrLayer scan link text = %q", link.Text)
+	}
+
+	student := newCDPPage(t, port)
+	student.navigate(t, ts.URL+"/student.html")
+	student.waitFor(t, `document.readyState==='complete' && !!document.querySelector('.stu-foot a')`)
+	student.waitFor(t, `getComputedStyle(document.querySelector('#waitMask')).display==='flex'`)
+	var foot struct {
+		Href  string  `json:"href"`
+		Text  string  `json:"text"`
+		W     float64 `json:"w"`
+		H     float64 `json:"h"`
+		Click bool    `json:"click"`
+	}
+	student.evalJSON(t, `(function(){
+	  var a=document.querySelector('.stu-foot a');
+	  if(!a) return {href:'',text:'',w:0,h:0,click:false};
+	  var r=a.getBoundingClientRect();
+	  var hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+	  return {href:a.getAttribute('href'),text:a.parentNode.textContent,
+	          w:r.width,h:r.height,click:!!hit && (hit===a || a.contains(hit))};
+	})()`, &foot)
+	if foot.Href != "/scan.apk" || !foot.Click || foot.W < 1 || foot.H < 1 {
+		t.Fatalf("student footer scan link not visible/clickable: %+v", foot)
+	}
+	if !strings.Contains(foot.Text, "扫码进不来？") || !strings.Contains(foot.Text, "下载「扫一扫」App") {
+		t.Fatalf("student footer scan link text = %q", foot.Text)
 	}
 }

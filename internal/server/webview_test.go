@@ -83,6 +83,40 @@ func TestStudentPagesHaveNoWebViewCompositingHazards(t *testing.T) {
 	}
 }
 
+func TestTask3HasNoInPageTitleOrStatusText(t *testing.T) {
+	src := readWebAsset(t, "assets/task3.html")
+	// 页内标题（含绿点）与底部状态胶囊已删除；canvas 快照也不再绘制这两段文字。
+	for _, banned := range []string{
+		"任务三 · 给钢丝通电",
+		"钢丝正在发热",
+		"连接完成，钢丝正在发热",
+		"拖动器材，完成连接",
+		"拖动夹头和红色导线，完成连接",
+		"继续调整器材位置",
+		`class="ttl"`,
+		".ttl",
+		`class="foot"`,
+		`class="status"`,
+		`id="status"`,
+		"statusEl",
+		"missingHint",
+		"ctx.fillText('任务三 · 给钢丝通电'",
+		"ctx.fillText(label",
+	} {
+		if strings.Contains(src, banned) {
+			t.Fatalf("task3.html still contains removed title/status markup or snapshot text %q", banned)
+		}
+	}
+	for _, want := range []string{
+		`id="resetBtn"`, `id="prepBtn"`, `id="prepMask"`, `id="steelTag"`, `id="stage"`,
+		"aspect-ratio:16 / 9", "__APP__", "snapshot: snapshot", "ctx.fillText('钢丝'",
+	} {
+		if !strings.Contains(src, want) {
+			t.Fatalf("task3.html missing preserved interactive piece %q", want)
+		}
+	}
+}
+
 func TestStudentSyncDoesNotDependOnWebSocketDelivery(t *testing.T) {
 	js := readWebAsset(t, "assets/student.js")
 

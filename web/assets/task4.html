@@ -35,8 +35,8 @@ video{
    追光图高度 = 视频高度的 68%（视频高 = 100cqh - 上下边距 1.532cqw；图片宽高比 2860/1843，
    换算成宽度即 105.52cqh - 1.617cqw），两侧至少各留 24px，放不下就按宽度缩小。
    图片顶边与视频顶边齐平（align-items:flex-start）。未点灯泡时不占位。 */
-.side-col{flex:1 1 0; min-width:0; min-height:0; display:flex; flex-direction:column; align-items:center; gap:clamp(10px,1.8cqh,20px);}
-.pic-zone{width:100%; display:none; align-items:flex-start; justify-content:center;}
+.side-col{flex:1 1 0; min-width:0; min-height:0; display:flex; flex-direction:column; align-items:center; gap:0;}
+.pic-zone{width:100%; display:none; flex:0 0 auto; align-items:flex-start; justify-content:center;}
 .pic-zone.show{display:flex;}
 .pic-zone img{
   display:block; width:min(calc(105.52cqh - 1.617cqw), calc(100% - 48px)); max-height:100%;
@@ -64,9 +64,12 @@ video{
 /* 课后作业灯泡：与右上角灯泡同款的 40px 玻璃圆钮，放在右下角 */
 .top-bulb.br{top:auto; bottom:14px;}
 
-/* 课后作业卡片：在右侧追光图正下方（不再 fixed 盖住视频），比图片略宽以适配屏幕；点一下收起 */
+/* 课后作业卡片所在区域：占满右侧列中追光图下方的剩余空间，把卡片水平、垂直居中；
+   追光图未打开时占满整列，卡片仍在右侧区域居中。点一下卡片收起 */
+.idea-zone{display:none; flex:1 1 0; min-height:0; width:100%; align-items:center; justify-content:center;}
+.idea-zone.show{display:flex;}
 .idea-card{
-  display:none; flex:0 1 auto; min-height:0; margin:0 auto; cursor:pointer;
+  display:none; flex:0 1 auto; min-height:0; margin:0; cursor:pointer;
   width:min(calc(105.52cqh - 1.617cqw + 4cqw), calc(100% - 12px));
   max-height:100%; overflow:auto;
   padding:clamp(14px,2.2vmin,28px) clamp(18px,2.4vmin,40px);
@@ -96,6 +99,7 @@ video{
   .side-col{flex:1 1 0; width:100%; min-height:0; gap:1.2cqh;}
   .pic-zone{flex:1 1 0; min-height:0; align-items:center;}
   .pic-zone img{width:auto; max-width:100%; max-height:100%; height:auto; object-fit:contain;}
+  .idea-zone{flex:1 1 0;}
   .idea-card{width:100%; padding:1.8cqh 4cqw; border-radius:clamp(14px,2.4cqh,24px);
     font-size:clamp(18px,3.4vmin,32px);}
 }
@@ -113,7 +117,7 @@ video{
       <div class="pic-zone" id="picZone" aria-hidden="true">
         <img id="picImg" src="zhuiguang.png" alt="追光历程" role="button" tabindex="0">
       </div>
-      <div class="idea-card" id="ideaCard" role="dialog" aria-modal="true" aria-hidden="true" aria-label="课后作业">请大家为学校设计一套<span class="card-br"></span>"更省电的教室照明方案"。</div>
+      <div class="idea-zone" id="ideaZone"><div class="idea-card" id="ideaCard" role="dialog" aria-modal="true" aria-hidden="true" aria-label="课后作业">请大家为学校设计一套<span class="card-br"></span>"更省电的教室照明方案"。</div></div>
     </div>
   </main>
 </div>
@@ -131,9 +135,11 @@ video{
 
   (function () {
     var btn = document.getElementById('lampBtn');
+    var zone = document.getElementById('ideaZone');
     var card = document.getElementById('ideaCard');
 
     function setOpen(open) {
+      zone.classList.toggle('show', open);
       card.classList.toggle('show', open);
       btn.classList.toggle('on', open);
       card.setAttribute('aria-hidden', open ? 'false' : 'true');

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="icon" href="data:,">
-<title>任务三 · 给钢丝通电</title>
+<title>任务三</title>
 <style>
   /* ================= 基础版式：浅色画框 ================= */
   :root{
@@ -33,23 +33,17 @@
     display:flex; flex-direction:column; align-items:center; justify-content:center;
     padding:12px 16px;
   }
-  /* 画框按 16:9 等比，同时受宽度和高度双重约束，保证完整显示 */
+  /* 画框按 16:9 等比，同时受宽度和高度双重约束，保证完整显示；
+     原本留给页内标题和底部状态的上下空间都让给画框/背景 */
   .shell{
-    width:92vw; max-width:1600px;
-    width:min(92vw, 1600px, calc((100vh - 104px) * 16 / 9));
+    width:92vw;
+    width:min(calc(100vw - 32px), 1600px, calc((100vh - 24px) * 16 / 9));
     display:flex; flex-direction:column; gap:8px;
   }
+  /* 恢复初始位置：悬浮在左上角，不再占用画框上方的布局空间 */
   .bar{
-    flex:0 0 auto; display:flex; align-items:center; gap:14px;
-    min-height:32px; padding:0 4px;
-  }
-  .ttl{
-    flex:0 0 auto; display:flex; align-items:center; gap:9px;
-    font-size:19px; font-weight:800; letter-spacing:.02em; white-space:nowrap;
-  }
-  .ttl::before{
-    content:""; width:9px; height:9px; border-radius:50%;
-    background:var(--green); box-shadow:0 0 0 4px rgba(127,179,106,.18);
+    position:fixed; left:14px; top:14px; z-index:40;
+    display:flex; align-items:center; gap:14px; padding:0;
   }
   #resetBtn{
     flex:0 0 auto; height:36px; padding:0 18px; border-radius:999px;
@@ -191,32 +185,6 @@
   .rot-handle:active{ cursor:grabbing; }
   .rot-handle:focus-visible{ outline:2px solid rgba(79,138,69,.6); outline-offset:2px; }
 
-  /* 底部状态 */
-  .foot{ flex:0 0 auto; display:flex; justify-content:center; padding:2px 0; }
-  .status{
-    display:inline-flex; align-items:center; gap:8px;
-    min-height:28px; padding:3px 15px; border-radius:999px;
-    font-size:14px; font-weight:700; letter-spacing:.01em;
-    color:#56644F; background:rgba(255,255,255,.72);
-    border:1px solid #DCE6D6;
-    box-shadow:0 3px 10px rgba(60,80,50,.06);
-    transition:background .18s ease, border-color .18s ease, color .18s ease;
-  }
-  .status::before{
-    content:""; width:7px; height:7px; border-radius:50%;
-    background:#A9B7A0;
-  }
-  .status.ok{
-    color:#2E6B33; background:#EAF5E6; border-color:#B9D8B0;
-    box-shadow:0 4px 14px rgba(74,140,70,.14);
-  }
-  .status.ok::before{ background:#4F9E51; box-shadow:0 0 0 3px rgba(79,158,81,.15); }
-  .status.hot{
-    color:#A63A17; background:#FCEBE3; border-color:#F1C3B1;
-    box-shadow:0 4px 14px rgba(206,90,50,.16);
-  }
-  .status.hot::before{ background:#E2542B; box-shadow:0 0 0 3px rgba(226,84,43,.16); }
-
   /* ================= 右上角小灯泡（教师端与学生端都显示，外观沿用原样） ================= */
   #prepBtn{
     position:fixed; right:14px; top:72px; z-index:40;
@@ -290,7 +258,6 @@
   /* 旧版 WebView（Chromium < 84）不支持 flex gap 时的间距兜底 */
   .no-flex-gap .shell > * + *{margin-top:8px;}
   .no-flex-gap .bar > * + *{margin-left:14px;}
-  .no-flex-gap .ttl::before{margin-right:9px;}
   .no-flex-gap .prep-head > * + *{margin-left:16px;}
   .no-flex-gap .prep-close span{margin-left:7px;}
   .no-flex-gap .prep-list > * + *{margin-top:18px;}
@@ -302,8 +269,7 @@
   }
 
   @media (max-width:900px){
-    .shell{width:94vw; width:min(94vw, calc((100vh - 96px) * 16 / 9));}
-    .ttl{font-size:17px;}
+    .shell{width:94vw; width:min(calc(100vw - 32px), 1600px, calc((100vh - 24px) * 16 / 9));}
     #resetBtn{height:34px; padding:0 14px; font-size:13px;}
     .prepcard{width:94vw; max-height:88vh;}
     .prep-head{padding:26px 26px 14px;}
@@ -314,7 +280,9 @@
   }
   @media (max-width:700px){
     .page{padding:8px;}
-    .shell{width:96vw;}
+    .shell{width:96vw; width:min(calc(100vw - 16px), calc((100vh - 16px) * 16 / 9));}
+    .bar{left:10px; top:10px;}
+    #resetBtn{height:32px; padding:0 12px; font-size:12.5px;}
     #prepBtn{right:10px; top:92px; width:46px; height:46px; font-size:22px;}
     .clip-piece{width:13%;}
     .rot-handle{width:22px; height:22px; font-size:13px;}
@@ -325,13 +293,12 @@
 </style>
 </head>
 <body>
+<div class="bar">
+  <button type="button" id="resetBtn">恢复初始位置</button>
+</div>
+
 <main class="page">
   <div class="shell">
-    <div class="bar">
-      <div class="ttl">任务三 · 给钢丝通电</div>
-      <button type="button" id="resetBtn">恢复初始位置</button>
-    </div>
-
     <div class="frame">
       <div class="stage" id="stage">
 
@@ -384,9 +351,6 @@
       </div>
     </div>
 
-    <div class="foot">
-      <span class="status" id="status" role="status" aria-live="polite">拖动器材，完成连接</span>
-    </div>
   </div>
 </main>
 
@@ -424,7 +388,6 @@
   var wiresSvg = document.getElementById('wires');
   var heatSvg = document.getElementById('heat');
   var steelTag = document.getElementById('steelTag');
-  var statusEl = document.getElementById('status');
   var resetBtn = document.getElementById('resetBtn');
   var prepBtn = document.getElementById('prepBtn');
   var prepMask = document.getElementById('prepMask');
@@ -1086,15 +1049,6 @@
     return c.connOK && c.bothTerminals && c.steelOnSand;
   }
 
-  /* 底部提示具体缺哪一步，而不是只说“继续调整” */
-  function missingHint() {
-    var c = conditions();
-    if (!c.bothTerminals) return '把两根夹线分别接到电池盒两端';
-    if (!c.connOK) return '每根夹线要一头接电池盒、一头夹钢丝';
-    if (!c.steelOnSand) return '把钢丝放到沙盘上';
-    return '';
-  }
-
   function clearHeat() {
     if (heatTimer) { clearTimeout(heatTimer); heatTimer = null; }
     heated = false;
@@ -1115,18 +1069,6 @@
       }
     } else {
       clearHeat();
-    }
-
-    statusEl.classList.toggle('ok', complete && !heated);
-    statusEl.classList.toggle('hot', heated);
-    if (heated) {
-      statusEl.textContent = '钢丝正在发热';
-    } else if (complete) {
-      statusEl.textContent = '连接完成，钢丝正在发热…';
-    } else if (hasMoved) {
-      statusEl.textContent = missingHint() || '继续调整器材位置';
-    } else {
-      statusEl.textContent = '拖动夹头和红色导线，完成连接';
     }
   }
 
@@ -1441,18 +1383,34 @@
       });
       drawImg(battery.el);
 
-      // 标题与状态
-      ctx.fillStyle = '#2C332B';
-      ctx.font = '800 38px "PingFang SC","Microsoft YaHei",sans-serif';
-      ctx.textBaseline = 'top';
-      ctx.fillText('任务三 · 给钢丝通电', 54, 50);
-
-      var label = heated ? '钢丝正在发热'
-        : (complete ? '连接完成，钢丝正在发热…'
-        : (hasMoved ? '继续调整器材位置' : '拖动器材，完成连接'));
-      ctx.font = '700 28px "PingFang SC","Microsoft YaHei",sans-serif';
-      ctx.fillStyle = heated ? '#A63A17' : (complete ? '#2E6B33' : '#56644F');
-      ctx.fillText(label, 54, H - 72);
+      // 跟随钢丝的小标签（与页面一致，只保留“钢丝”二字）
+      var tagX = steel.x * W;
+      var tagBottom = Math.max(0.03, steel.y - 0.075) * H;
+      ctx.save();
+      ctx.font = '800 13px "PingFang SC","Microsoft YaHei",sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      var tagTextW = ctx.measureText('钢丝').width;
+      var tagPadX = 9, tagPadY = 2, tagLineH = 19;
+      var tagW = tagTextW + tagPadX * 2 + 2;
+      var tagH = tagLineH + tagPadY * 2 + 2;
+      var tagTop = tagBottom - tagH;
+      var tagR = tagH / 2;
+      ctx.beginPath();
+      ctx.moveTo(tagX - tagW / 2 + tagR, tagTop);
+      ctx.lineTo(tagX + tagW / 2 - tagR, tagTop);
+      ctx.arc(tagX + tagW / 2 - tagR, tagTop + tagR, tagR, -Math.PI / 2, Math.PI / 2);
+      ctx.lineTo(tagX - tagW / 2 + tagR, tagTop + tagH);
+      ctx.arc(tagX - tagW / 2 + tagR, tagTop + tagR, tagR, Math.PI / 2, Math.PI * 1.5);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(255,255,255,.9)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(70,76,66,.28)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = '#3F463C';
+      ctx.fillText('钢丝', tagX, tagTop + tagH / 2);
+      ctx.restore();
 
       return cv.toDataURL('image/jpeg', 0.86);
     } catch (e) {

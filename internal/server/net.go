@@ -346,7 +346,7 @@ func (s *Server) HTTPSHandler() http.Handler {
 			http.Redirect(w, r, "/cast", http.StatusFound)
 			return
 		}
-		allowed := p == "/cast" || p == "/cast.html" || p == "/cast.apk" ||
+		allowed := p == "/cast" || p == "/cast.html" || p == "/cast.apk" || p == "/scan.apk" ||
 			p == "/qr.svg" || p == "/favicon.ico" ||
 			p == "/api/castInfo" || p == "/api/castAsk" || p == "/api/castFrame" ||
 			p == "/api/cast" || p == "/api/cast/clear" ||

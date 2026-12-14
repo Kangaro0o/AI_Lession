@@ -15,7 +15,8 @@
 | 辨光（任务二） | `web/assets/task1.html` | 四页：①两种照法（手电筒点按开关）②是/不是光源分类 ③思考页（教师专属）④自然/人造光源分类；`window.__APP__` 暴露 snapshot/getAnswer/getLayout/applyLayout/reset |
 | 造光（任务三） | `web/assets/task3.html` | 电路连接互动（浅色主题：电池盒×1（三节电池预装）+ 沙盘 + 钢丝 + 4 夹头 + 2 条红色导线埋沙，四条件判定，`getLayout` v4）；右上角灯泡弹「活动准备及注意事项」（教师与学生端都可点）；学生端「保存一次/提交任务」按钮区可见可用（FIX-W，2026-12-14 起，此前「按 CSS 隐藏」口径作废），仅任务四按钮区仍按 CSS 隐藏（`#task4 .task-actions{display:none}`） |
 | 溯光（任务四） | `web/assets/task4.html` + `heiye.mp4` + `zhuiguang.png` | 视频支持 HTTP Range；视频下方作业灯泡 + 右上角灯泡 |
-| 投屏 App | `web/assets/cast-app.apk` | `/cast.apk` 下载，MIME `application/vnd.android.package-archive` |
+| 投屏 App | `web/assets/cast-app.apk` | `/cast.apk` 下载，MIME `application/vnd.android.package-archive`；归档原件 `apk/课堂投屏手机.apk`（逐字节相同） |
+| 扫一扫 App | `web/assets/scan-app.apk` | `/scan.apk` 下载，MIME `application/vnd.android.package-archive`、`Content-Disposition: attachment; filename="scan.apk"`；归档原件 `apk/扫一扫.apk`（逐字节相同）；教师页 `#qrLayer` 二维码放大层与学生页页脚提供入口 |
 | 二维码 | `internal/qr` + `/qr.svg` | 服务端按文本生成 SVG（内存缓存 + HTTP 缓存，文本上限 512）。教师页顶栏/首页二维码编码学生答题页地址；**投屏层二维码由 `teacher.js renderCastLinks` 重写**：有 HTTPS 时编码 `https://<IP>:8443/cast`，无 HTTPS 时编码 APK 下载地址（`/cast.apk`） |
 
 ## 教师大屏
@@ -72,14 +73,15 @@
 | 方法 | 路径 | 主要返回 |
 | --- | --- | --- |
 | GET | `/api/state` | 全量课堂状态；`submissions[*].shot` 被移除，`saves` 变为次数，附 `studentUrl/groupMax/site/taskPage`（辨光协议页号 0/1–4） |
-| GET | `/api/info` | 服务信息、端口、投屏地址 |
+| GET | `/api/info` | 服务信息、端口、投屏地址；含 `apk: "/cast.apk"` 与 `scanApk: "/scan.apk"` |
+| GET | `/scan.apk` | 内嵌「扫一扫」APK 下载（与 `/cast.apk` 同风格：MIME `application/vnd.android.package-archive`、`attachment; filename="scan.apk"`）；HTTPS 端口白名单放行 |
 | GET | `/api/saves?t=&g=` | `{ok,items:[{i,time,has}]}` |
 | GET | `/api/saveShot?t=&g=&i=` | JPEG/PNG/WebP 原图 |
 | GET | `/api/shot?t=&g=` | 当前提交截图 |
 | GET | `/api/finishInfo` | `{ok,defaultDir,title,classInfo}` |
 | GET | `/api/annotAsk?after=&locked=` | 长轮询最多 10s：`{ok,seq,strokes,paused}` |
 | GET | `/api/castAsk?after=` | `{ok,on,askSeq,askTs,online,seq,action,n}` |
-| GET | `/api/castInfo` | `online/ts/connected/seq/size/ago/from/ua/phone/phoneUa/http/https/apk` |
+| GET | `/api/castInfo` | `online/ts/connected/seq/size/ago/from/ua/phone/phoneUa/http/https/apk`（保持投屏 App 兼容协议，不含 `scanApk`） |
 | GET | `/cast/stream` | `multipart/x-mixed-replace; boundary=frame` MJPEG |
 | GET | `/cast/latest?f=` | 最近一张手机投屏照片 |
 | GET | `/api/export.zip` | 最近一次导出目录的 ZIP |
