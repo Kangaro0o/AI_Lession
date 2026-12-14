@@ -11,7 +11,7 @@ permissions:
 jobs:
   release:
     name: Build and release
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
 
     steps:
       - name: Checkout
@@ -37,8 +37,7 @@ jobs:
           LDFLAGS="-s -w"
           GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags "$LDFLAGS" -o dist/classroom-darwin-arm64 ./cmd/classroom
           GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags "$LDFLAGS" -o dist/classroom-darwin-amd64 ./cmd/classroom
-          lipo -create dist/classroom-darwin-arm64 dist/classroom-darwin-amd64 -output dist/classroom-macos-universal
-          chmod +x dist/classroom-macos-universal
+          python3 scripts/makefat.py dist/classroom-macos-universal dist/classroom-darwin-amd64 dist/classroom-darwin-arm64
 
       - name: Build windows binary
         run: |
