@@ -63,21 +63,70 @@ func FindRunning(low, high int) (string, int) {
 	return "", 0
 }
 
-// LANIPs returns IPv4 addresses that other classroom devices can reach.
+// virtualIfaceMarkers match adapter names created by VMs, containers and
+// VPNs.  Their addresses look like normal LAN addresses but a tablet on the
+// classroom Wi-Fi or phone hotspot cannot reach them.  This is the main
+// reason a QR code points at an address that no student device can open,
+// especially on Windows machines with VMware/VirtualBox/Hyper-V/WSL.
+var virtualIfaceMarkers = []string{
+	"vmnet", "vmware", "vbox", "virtualbox", "vethernet", "hyper-v", "wsl",
+	"docker", "br-", "veth", "utun", "tailscale", "zerotier", "tap", "tun",
+	"awdl", "llw", "vnic", "parallels",
+}
+
+func isVirtualIface(name string) bool {
+	n := strings.ToLower(name)
+	for _, marker := range virtualIfaceMarkers {
+		if strings.Contains(n, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+// defaultRouteIP asks the kernel which local address it would use to reach
+// the internet.  Dialing UDP only assigns a route and sends no packets, so
+// this also works when the hotspot has no internet access.
+func defaultRouteIP() string {
+	conn, err := net.Dial("udp4", "223.5.5.5:53")
+	if err != nil {
+		return ""
+	}
+	defer conn.Close()
+	addr, ok := conn.LocalAddr().(*net.UDPAddr)
+	if !ok || addr.IP == nil {
+		return ""
+	}
+	ip := addr.IP.To4()
+	if ip == nil || ip.IsLoopback() || ip.IsLinkLocalUnicast() {
+		return ""
+	}
+	return ip.String()
+}
+
+// LANIPs returns IPv4 addresses that other classroom devices can reach,
+// most likely first.  The default-route address of the current network is
+// preferred, then other physical private addresses; virtual adapters and
+// public addresses are kept only as a last resort.
 func LANIPs() []string {
 	type entry struct {
 		ip    string
 		score int
 	}
 	var found []entry
+	primary := defaultRouteIP()
 	ifaces, err := net.Interfaces()
 	if err != nil {
+		if primary != "" {
+			return []string{primary}
+		}
 		return []string{"127.0.0.1"}
 	}
 	for _, iface := range ifaces {
 		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
 			continue
 		}
+		virtual := isVirtualIface(iface.Name)
 		addrs, err := iface.Addrs()
 		if err != nil {
 			continue
@@ -91,14 +140,19 @@ func LANIPs() []string {
 			if ip == nil || ip.IsLoopback() || ip.IsLinkLocalUnicast() {
 				continue
 			}
-			score := 2
-			if ip.IsPrivate() {
-				score = 1
+			s := ip.String()
+			score := 30 // routable, but not a classroom LAN address
+			switch {
+			case virtual:
+				score = 40
+			case s == primary && ip.IsPrivate():
+				score = 0 // the address the OS uses to reach the hotspot
+			case ip.IsPrivate():
+				score = 10
+			case s == primary:
+				score = 20
 			}
-			if strings.HasPrefix(iface.Name, "en") && ip.IsPrivate() {
-				score = 0
-			}
-			found = append(found, entry{ip: ip.String(), score: score})
+			found = append(found, entry{ip: s, score: score})
 		}
 	}
 	sort.SliceStable(found, func(i, j int) bool { return found[i].score < found[j].score })

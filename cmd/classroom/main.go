@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -106,6 +107,29 @@ func main() {
 	var doneOnce sync.Once
 	closeDone := func() { doneOnce.Do(func() { close(done) }) }
 
+	// The LAN address can change while the program runs (the teacher may
+	// start the program first and join the phone hotspot afterwards).  Keep
+	// the QR code address in sync so a stale IP does not strand the tablets.
+	go func() {
+		ticker := time.NewTicker(5 * time.Second)
+		defer ticker.Stop()
+		current := ip
+		for {
+			select {
+			case <-done:
+				return
+			case <-ticker.C:
+				next := server.LANIPs()
+				if len(next) == 0 || next[0] == current {
+					continue
+				}
+				current = next[0]
+				mgr.SetStudentURL(fmt.Sprintf("http://%s:%d", current, port))
+				log.Printf("[提示] 网络地址已更新为 %s，二维码已同步", current)
+			}
+		}
+	}()
+
 	cfg := server.Config{
 		WebFS:     web.FS,
 		BaseDir:   baseDir,
@@ -161,6 +185,9 @@ func main() {
 	fmt.Println("  《光源》互动课堂已启动，请勿关闭本窗口")
 	fmt.Printf("  教师一体机大屏：http://%s:%d/teacher\n", ip, port)
 	fmt.Printf("  学生平板答题页：http://%s:%d\n", ip, port)
+	if len(ips) > 1 {
+		fmt.Printf("  本机其它地址：%s\n", strings.Join(ips[1:], "、"))
+	}
 	fmt.Printf("  本机打开：http://127.0.0.1:%d/teacher\n", port)
 	if httpsPort > 0 {
 		srv.SetHTTPSURL(fmt.Sprintf("https://%s:%d", ip, httpsPort))

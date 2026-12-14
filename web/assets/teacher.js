@@ -16,7 +16,11 @@
     strokes: [],
     cur: null,
     castTimer: null,
-    t1Page: 1        // 辨光 iframe 当前协议页号（1–4），标题行灯泡据此切换行为
+    t1Page: 1,       // 辨光 iframe 当前协议页号（1–4），标题行灯泡据此切换行为
+    autoUrl: '',     // 服务端自动选出的学生地址
+    qrCands: [],     // /api/info 返回的全部候选局域网地址
+    qrPort: 8100,
+    qrAlt: 0         // 手动切换到的候选地址下标
   };
 
   function post(url, body) {
@@ -529,6 +533,45 @@
   }
 
   /* ---------------- 状态渲染 ---------------- */
+  /* 二维码跟着网络地址走：换热点/改 IP 后大屏不刷新也能扫到新地址 */
+  function paintQR(full) {
+    var src = '/qr.svg?t=' + encodeURIComponent(full);
+    Array.prototype.forEach.call(document.querySelectorAll('#qrBig, .qr-icon img'), function (img) {
+      img.src = src;
+    });
+    var cap = $('#qrBigUrl');
+    if (cap) cap.textContent = full;
+  }
+
+  function syncQR(studentUrl) {
+    if (!studentUrl || studentUrl === S.autoUrl) return;
+    S.autoUrl = studentUrl;
+    S.qrAlt = 0;
+    paintQR(studentUrl.replace(/\/?$/, '/'));
+    loadQRCandidates();
+  }
+
+  /* 多网卡（有线 + 热点、虚拟网卡）时自动选路仍可能选错，让老师手动换一个 */
+  function loadQRCandidates() {
+    fetch('/api/info').then(function (r) { return r.json(); }).then(function (d) {
+      if (!d || !d.ips) return;
+      var port = d.port || 8100;
+      S.qrPort = port;
+      S.qrCands = d.ips.filter(function (x) { return x && x !== '127.0.0.1' && x !== '0.0.0.0'; });
+      if (S.qrCands.length > 1) {
+        S.qrAlt = Math.max(0, S.qrCands.indexOf((S.autoUrl || '').replace(/^http:\/\//, '').replace(/:\d+\/?$/, '')));
+      }
+      var btn = $('#qr-alt-btn');
+      if (btn) btn.style.display = S.qrCands.length > 1 ? '' : 'none';
+    }).catch(function () {});
+  }
+
+  function nextQRAddress() {
+    if (S.qrCands.length < 2) { toast('只有一个可用地址'); return; }
+    S.qrAlt = (S.qrAlt + 1) % S.qrCands.length;
+    paintQR('http://' + S.qrCands[S.qrAlt] + ':' + S.qrPort + '/');
+  }
+
   var bootDone = false;      // 刷新/重开程序后：课停在导入 → 大屏自动回到导入页
   function render(st) {
     S.st = st;
@@ -548,6 +591,7 @@
 
     var url = $('#studentUrl');
     if (url) url.textContent = st.studentUrl || '';
+    syncQR(st.studentUrl || '');
 
     TASKS.forEach(function (t) {
       var c = $('#cnt' + t.slice(4));
@@ -932,6 +976,8 @@
       if (b) b.addEventListener('click', function () { $('#qrLayer').classList.add('show'); });
     });
     $('#qrLayer').addEventListener('click', function () { $('#qrLayer').classList.remove('show'); });
+    var alt = $('#qr-alt-btn');
+    if (alt) alt.addEventListener('click', function (e) { e.stopPropagation(); nextQRAddress(); });
     $('#groupPopClose').addEventListener('click', function () { clearPicked(); });
     Array.prototype.forEach.call(document.querySelectorAll('.ans-back'), function (b) {
       b.addEventListener('click', function () { clearPicked(); });

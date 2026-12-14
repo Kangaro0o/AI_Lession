@@ -57,6 +57,20 @@ func (m *Manager) SetServerInfo(studentURL, site string, groupMax int) {
 	m.mu.Unlock()
 }
 
+// SetStudentURL updates the address embedded in the QR code after the
+// machine's LAN address changes, for example when the teacher starts the
+// program first and joins the phone hotspot afterwards.  It broadcasts the
+// new state so open teacher pages refresh their QR code.
+func (m *Manager) SetStudentURL(studentURL string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.st.StudentURL == studentURL {
+		return
+	}
+	m.st.StudentURL = studentURL
+	m.commitLocked()
+}
+
 func (m *Manager) State() State {
 	m.mu.Lock()
 	defer m.mu.Unlock()
