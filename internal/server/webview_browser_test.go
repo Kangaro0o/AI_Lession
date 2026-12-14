@@ -237,23 +237,42 @@ const legacyGapSim = `(function () {
 const disableRealGaps = `(function () {
   var s = document.createElement('style');
   s.id = 'legacy-gap-off';
-  s.textContent = '*{gap:0 !important;row-gap:0 !important;column-gap:0 !important;}';
+  // transition:none 必须一起加：prefers-reduced-motion 下 style.css 给
+  // * 设了 transition-duration:.01ms，而 transition-property 默认是 all，
+  // gap 会从 4px 开始过渡，紧接着读到的计算值仍是 4px。
+  s.textContent = '*{gap:0 !important;row-gap:0 !important;column-gap:0 !important;transition:none !important;}';
   document.head.appendChild(s);
+  var els = document.querySelectorAll('*');
+  for (var i = 0; i < els.length; i++) {
+    els[i].style.setProperty('gap', '0px', 'important');
+    els[i].style.setProperty('row-gap', '0px', 'important');
+    els[i].style.setProperty('column-gap', '0px', 'important');
+  }
   return true;
 })();`
 
 type gapResult struct {
-	Gap   float64 `json:"gap"`
-	Count int     `json:"count"`
+	Gap       float64 `json:"gap"`
+	Count     int     `json:"count"`
+	Parent    string  `json:"parent"`
+	ColumnGap string  `json:"columnGap"`
+	RowGap    string  `json:"rowGap"`
+}
+
+func assertGapsDisabled(t *testing.T, what string, got gapResult) {
+	t.Helper()
+	if got.ColumnGap != "0px" || got.RowGap != "0px" {
+		t.Fatalf("%s: gap simulation did not zero %s: columnGap=%q rowGap=%q", what, got.Parent, got.ColumnGap, got.RowGap)
+	}
 }
 
 func assertGap(t *testing.T, what string, got gapResult, want float64) {
 	t.Helper()
 	if got.Count < 2 {
-		t.Fatalf("%s: expected at least 2 visible children, got %d", what, got.Count)
+		t.Fatalf("%s (%s): expected at least 2 visible children, got %d", what, got.Parent, got.Count)
 	}
 	if diff := got.Gap - want; diff < -0.8 || diff > 0.8 {
-		t.Fatalf("%s: gap=%vpx, want ~%vpx", what, got.Gap, want)
+		t.Fatalf("%s (%s): gap=%vpx, want ~%vpx (computed columnGap=%s rowGap=%s)", what, got.Parent, got.Gap, want, got.ColumnGap, got.RowGap)
 	}
 }
 
@@ -276,7 +295,9 @@ func TestLegacyFlexGapProbeAndFallbackBehavior(t *testing.T) {
 	var normalTabs gapResult
 	normal.evalJSON(t, `(function(){
 	  var k=Array.prototype.filter.call(document.querySelectorAll('.topbar .tabs > *'),function(e){return getComputedStyle(e).display!=='none';});
-	  return {gap:k[1].getBoundingClientRect().left-k[0].getBoundingClientRect().right, count:k.length};
+	  var p=k[0].parentNode, cs=getComputedStyle(p);
+	  var sel=p.tagName.toLowerCase()+(p.id?'#'+p.id:'')+(p.className?'.'+String(p.className).trim().split(/\s+/).join('.'):'');
+	  return {gap:k[1].getBoundingClientRect().left-k[0].getBoundingClientRect().right, count:k.length, parent:sel, columnGap:cs.columnGap, rowGap:cs.rowGap};
 	})()`, &normalTabs)
 	assertGap(t, "normal student topbar tabs", normalTabs, 4)
 
@@ -293,14 +314,20 @@ func TestLegacyFlexGapProbeAndFallbackBehavior(t *testing.T) {
 	var tabs gapResult
 	legacyStudent.evalJSON(t, `(function(){
 	  var k=Array.prototype.filter.call(document.querySelectorAll('.topbar .tabs > *'),function(e){return getComputedStyle(e).display!=='none';});
-	  return {gap:k[1].getBoundingClientRect().left-k[0].getBoundingClientRect().right, count:k.length};
+	  var p=k[0].parentNode, cs=getComputedStyle(p);
+	  var sel=p.tagName.toLowerCase()+(p.id?'#'+p.id:'')+(p.className?'.'+String(p.className).trim().split(/\s+/).join('.'):'');
+	  return {gap:k[1].getBoundingClientRect().left-k[0].getBoundingClientRect().right, count:k.length, parent:sel, columnGap:cs.columnGap, rowGap:cs.rowGap};
 	})()`, &tabs)
+	assertGapsDisabled(t, "legacy student topbar tabs", tabs)
 	assertGap(t, "legacy student topbar tabs", tabs, 4)
 	var actions gapResult
 	legacyStudent.evalJSON(t, `(function(){
 	  var k=Array.prototype.filter.call(document.querySelectorAll('#task3 .task-actions > *'),function(e){return getComputedStyle(e).display!=='none';});
-	  return {gap:k[1].getBoundingClientRect().left-k[0].getBoundingClientRect().right, count:k.length};
+	  var p=k[0].parentNode, cs=getComputedStyle(p);
+	  var sel=p.tagName.toLowerCase()+(p.id?'#'+p.id:'')+(p.className?'.'+String(p.className).trim().split(/\s+/).join('.'):'');
+	  return {gap:k[1].getBoundingClientRect().left-k[0].getBoundingClientRect().right, count:k.length, parent:sel, columnGap:cs.columnGap, rowGap:cs.rowGap};
 	})()`, &actions)
+	assertGapsDisabled(t, "legacy student task-actions", actions)
 	assertGap(t, "legacy student task-actions", actions, 14)
 
 	// 3. task1.html (辨光) inside simulated old engine: pfootmid fallback spacing recovers.
@@ -315,8 +342,11 @@ func TestLegacyFlexGapProbeAndFallbackBehavior(t *testing.T) {
 	var task1Gap gapResult
 	legacyTask1.evalJSON(t, `(function(){
 	  var k=Array.prototype.filter.call(document.querySelectorAll('.pfootmid > *'),function(e){return getComputedStyle(e).display!=='none';});
-	  return {gap:k[1].getBoundingClientRect().left-k[0].getBoundingClientRect().right, count:k.length};
+	  var p=k[0].parentNode, cs=getComputedStyle(p);
+	  var sel=p.tagName.toLowerCase()+(p.id?'#'+p.id:'')+(p.className?'.'+String(p.className).trim().split(/\s+/).join('.'):'');
+	  return {gap:k[1].getBoundingClientRect().left-k[0].getBoundingClientRect().right, count:k.length, parent:sel, columnGap:cs.columnGap, rowGap:cs.rowGap};
 	})()`, &task1Gap)
+	assertGapsDisabled(t, "legacy task1 pfootmid", task1Gap)
 	assertGap(t, "legacy task1 pfootmid", task1Gap, 10)
 
 	// 4. task3.html (通电) inside simulated old engine: bar and shell fallback spacing recovers.
@@ -331,14 +361,21 @@ func TestLegacyFlexGapProbeAndFallbackBehavior(t *testing.T) {
 	var barGap gapResult
 	legacyTask3.evalJSON(t, `(function(){
 	  var k=Array.prototype.filter.call(document.querySelectorAll('.bar > *'),function(e){return getComputedStyle(e).display!=='none';});
-	  return {gap:k[1].getBoundingClientRect().left-k[0].getBoundingClientRect().right, count:k.length};
+	  var p=k[0].parentNode, cs=getComputedStyle(p);
+	  var sel=p.tagName.toLowerCase()+(p.id?'#'+p.id:'')+(p.className?'.'+String(p.className).trim().split(/\s+/).join('.'):'');
+	  return {gap:k[1].getBoundingClientRect().left-k[0].getBoundingClientRect().right, count:k.length, parent:sel, columnGap:cs.columnGap, rowGap:cs.rowGap};
 	})()`, &barGap)
+	assertGapsDisabled(t, "legacy task3 bar", barGap)
 	assertGap(t, "legacy task3 bar", barGap, 14)
 	var shellGap gapResult
 	legacyTask3.evalJSON(t, `(function(){
-	  var bar=document.querySelector('.bar').getBoundingClientRect();
+	  var barEl=document.querySelector('.bar');
+	  var bar=barEl.getBoundingClientRect();
 	  var frame=document.querySelector('.frame').getBoundingClientRect();
-	  return {gap:frame.top-bar.bottom, count:2};
+	  var p=barEl.parentNode, cs=getComputedStyle(p);
+	  var sel=p.tagName.toLowerCase()+(p.id?'#'+p.id:'')+(p.className?'.'+String(p.className).trim().split(/\s+/).join('.'):'');
+	  return {gap:frame.top-bar.bottom, count:2, parent:sel, columnGap:cs.columnGap, rowGap:cs.rowGap};
 	})()`, &shellGap)
+	assertGapsDisabled(t, "legacy task3 shell", shellGap)
 	assertGap(t, "legacy task3 shell", shellGap, 8)
 }
