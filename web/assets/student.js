@@ -8,6 +8,22 @@
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 
+  /* 旧版 Android WebView（Chromium < 84）不支持 flex gap：探测后给 <html> 加标记，
+     style.css 用相邻外边距兜底顶栏/操作栏的间距。 */
+  (function () {
+    try {
+      var box = document.createElement('div');
+      box.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden;display:flex;gap:1px;';
+      var a = document.createElement('span'), b = document.createElement('span');
+      a.style.cssText = b.style.cssText = 'width:1px;height:1px;flex:0 0 auto;';
+      box.appendChild(a); box.appendChild(b);
+      (document.body || document.documentElement).appendChild(box);
+      var ok = Math.abs(b.getBoundingClientRect().left - a.getBoundingClientRect().left) >= 1;
+      if (box.parentNode) box.parentNode.removeChild(box);
+      if (!ok) document.documentElement.className += (document.documentElement.className ? ' ' : '') + 'no-flex-gap';
+    } catch (e) {}
+  })();
+
   var GROUP_MAX = 15;                          // 15 个小组
   var TASKS = ['task1', 'task3', 'task4'];
 
@@ -882,14 +898,18 @@
 
   function pollState() {
     if (finishedShown) return;
-    if (wsOk) { schedulePoll(5000); return; }             // WebSocket 正常时只留低频兜底
+    // 无论 WebSocket 是否显示已连接都定期走 HTTP 拉状态：
+    // 旧 WebView / 中间网络可能建连成功但丢失后续推送（半开连接），
+    // 只靠 WS 会让平板永远停在旧状态（不显示暂停遮罩、不跟老师切任务）。
     fetch('/api/state', { cache: 'no-store' })
       .then(function (r) { return r.json(); })
       .then(function (st) {
+        st = st || {};
         netFail = 0;
         netBar(false);
-        handleState(st || {});
-        schedulePoll(2000);                                  // 老师切任务后，平板最多 2 秒就跟上
+        handleState(st);
+        try { applyAnnotFromState(st); } catch (e) {}     // 批注也随 HTTP 轮询兜底同步
+        schedulePoll(wsOk ? 5000 : 2000);                  // WS 正常时 5 秒低频兜底，否则最多 2 秒跟上
       })
       .catch(function () {
         // 网络失败：不报错、不卡死，过一会儿自己再试（间隔慢慢拉长，最多 6 秒）
@@ -968,6 +988,8 @@
     if (finishedShown) return;
     finishedShown = true;
     clearTimeout(pollTimer);
+    stopWsTimers();
+    if (ws) { var oldWs = ws; ws = null; wsOk = false; try { oldWs.close(); } catch (e) {} }
     try { localStorage.removeItem('ic_group'); } catch (e) {}   // 下次要重新选组号
     try { localStorage.removeItem('ic_class'); } catch (e) {}   // 连课次一起清，下次进来必重选
     netBar(false);
@@ -991,6 +1013,8 @@
   function paintAnnot() {
     var cv = document.getElementById('stuAnnot');
     if (!cv) return;
+    // 没有笔画时隐藏整屏透明 canvas，避免常驻一个全屏合成层
+    cv.style.visibility = annotStrokes.length ? 'visible' : 'hidden';
     var dpr = Math.min(window.devicePixelRatio || 1, 2);
     var w = Math.floor(window.innerWidth * dpr);
     var h = Math.floor(window.innerHeight * dpr);
@@ -1052,6 +1076,34 @@
             连接失败时上面原有的轮询/长轮询继续工作。
      ============================================================ */
   var ws = null, wsOk = false, wsRetry = 0;
+  var wsLastMsg = 0, wsPingTimer = null, wsWatchTimer = null;
+
+  function stopWsTimers() {
+    if (wsPingTimer) { clearInterval(wsPingTimer); wsPingTimer = null; }
+    if (wsWatchTimer) { clearInterval(wsWatchTimer); wsWatchTimer = null; }
+  }
+
+  function startWsTimers() {
+    stopWsTimers();
+    wsPingTimer = setInterval(function () {
+      if (ws && ws.readyState === 1) {
+        try { ws.send('ping'); } catch (e) {}
+      }
+    }, 10000);
+    // 超过 25 秒没收到任何 state/pong：视为半开连接，主动断开并回退 HTTP 轮询
+    wsWatchTimer = setInterval(function () {
+      if (!wsOk || !ws) return;
+      if (Date.now() - wsLastMsg <= 25000) return;
+      var dead = ws;
+      ws = null;
+      wsOk = false;
+      stopWsTimers();
+      try { dead.close(); } catch (e) {}
+      wsRetry++;
+      if (!finishedShown) pollState();
+      setTimeout(connectWS, 2000);
+    }, 1000);
+  }
 
   function applyAnnotFromState(st) {
     if (!st) return;
@@ -1067,23 +1119,39 @@
   function connectWS() {
     if (finishedShown) return;
     var proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
-    try { ws = new WebSocket(proto + location.host + '/ws'); }
+    var sock;
+    try { sock = new WebSocket(proto + location.host + '/ws'); }
     catch (e) { setTimeout(connectWS, 2000); return; }
-    ws.onopen = function () { wsOk = true; wsRetry = 0; netBar(false); };
-    ws.onmessage = function (ev) {
+    ws = sock;
+    sock.onopen = function () {
+      if (ws !== sock) return;
+      wsOk = true;
+      wsRetry = 0;
+      wsLastMsg = Date.now();
+      netBar(false);
+      startWsTimers();
+      pollState();                         // 建连后立即 HTTP 拉一次最新状态，不依赖首条推送
+    };
+    sock.onmessage = function (ev) {
+      if (ws !== sock) return;
+      wsLastMsg = Date.now();
       var m = null;
       try { m = JSON.parse(ev.data); } catch (e) { return; }
-      if (m && m.type === 'state' && m.state) {
-        netBar(false);                       // 连接已恢复：收起断线提示条
+      if (!m || m.type === 'pong') return;
+      if (m.type === 'state' && m.state) {
+        netBar(false);                     // 连接已恢复：收起断线提示条
         try { handleState(m.state); } catch (e) {}
         try { applyAnnotFromState(m.state); } catch (e) {}
       }
     };
-    ws.onclose = function () {
+    sock.onclose = function () {
+      if (ws !== sock) return;
       wsOk = false; ws = null; wsRetry++;
+      stopWsTimers();
+      if (!finishedShown) pollState();     // 断开后立即用 HTTP 同步一次
       setTimeout(connectWS, Math.min(1000 * Math.pow(2, Math.min(wsRetry, 4)), 10000));
     };
-    ws.onerror = function () { try { if (ws) ws.close(); } catch (e) {} };
+    sock.onerror = function () { try { sock.close(); } catch (e) {} };
   }
 
   window.addEventListener('resize', paintAnnot);

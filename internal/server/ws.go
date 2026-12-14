@@ -85,9 +85,18 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 
 	go func() {
 		for {
-			if _, _, err := conn.Read(ctx); err != nil {
+			typ, data, err := conn.Read(ctx)
+			if err != nil {
 				cancel()
 				return
+			}
+			// 客户端应用层心跳：回 pong 让平板能识别半开连接并回退 HTTP 轮询。
+			// 与状态推送共用同一个发送队列，避免并发写 WebSocket。
+			if typ == websocket.MessageText && string(data) == "ping" {
+				select {
+				case c.ch <- []byte(`{"type":"pong"}`):
+				default:
+				}
 			}
 		}
 	}()

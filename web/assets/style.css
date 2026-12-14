@@ -46,8 +46,8 @@ button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-vis
 }
 img{max-width:100%;}
 
-/* 全站通用玻璃质感 ------------------------------------------------ */
-.qr-layer,.group-pop,.shot-view,.wait-mask,.cast-layer{
+/* 教师大屏弹层玻璃质感（学生端不使用 backdrop-filter，避免 WebView 合成层分块异常） */
+body.teacher .qr-layer,body.teacher .group-pop,body.teacher .shot-view,body.teacher .cast-layer{
   -webkit-backdrop-filter:blur(14px);
   backdrop-filter:blur(14px);
 }
@@ -64,20 +64,23 @@ body{
     radial-gradient(900px 620px at 92% 4%,rgba(142,92,255,.12),transparent 62%),
     radial-gradient(700px 520px at 50% 112%,rgba(0,186,205,.07),transparent 60%);
   background-size:72px 72px,72px 72px,auto,auto,auto;
-  background-attachment:fixed;
 }
 /* 学生端铺满一屏，不发生整页滚动 */
 body.student{height:100%;display:flex;flex-direction:column;overflow:hidden;}
+/* 旧版 WebView（Chromium < 84）不支持 flex gap 时的间距兜底；新内核不命中 */
+.no-flex-gap .topbar .tabs > * + *{margin-left:4px;}
+.no-flex-gap .group-pick select{margin-left:9px;}
+.no-flex-gap .task-actions > * + *{margin-left:14px;}
+.no-flex-gap .task-actions > *{margin-bottom:6px;}
 
 .topbar{
   flex:0 0 auto;
   display:flex;align-items:center;gap:14px;flex-wrap:nowrap;
   padding:12px 20px;margin:0;
-  background:linear-gradient(180deg,rgba(32,35,42,.86),rgba(16,18,23,.82));
+  /* 静态预混合底色替代 backdrop-filter，保留边框/内高光/阴影 */
+  background:linear-gradient(180deg,rgba(32,35,42,.92),rgba(16,18,23,.90));
   border:1px solid var(--line);
   border-top:none;border-radius:0 0 24px 24px;
-  -webkit-backdrop-filter:blur(24px) saturate(150%);
-  backdrop-filter:blur(24px) saturate(150%);
   box-shadow:inset 0 -1px 0 rgba(255,255,255,.10),0 18px 40px rgba(0,0,0,.5);
   position:relative;z-index:20;
   min-height:64px;
@@ -113,10 +116,9 @@ body.student{height:100%;display:flex;flex-direction:column;overflow:hidden;}
 .st-card{
   flex:1 1 auto;min-height:0;display:flex;flex-direction:column;
   padding:12px;border-radius:var(--r-xl);
-  background:linear-gradient(180deg,rgba(255,255,255,.065),rgba(255,255,255,.028));
+  /* 静态预混合渐变替代 backdrop-filter：近似原来磨砂后的深色玻璃面板 */
+  background:linear-gradient(180deg,rgba(27,30,36,.94),rgba(17,19,24,.93));
   border:1px solid var(--line);
-  -webkit-backdrop-filter:blur(22px) saturate(140%);
-  backdrop-filter:blur(22px) saturate(140%);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 22px 52px rgba(0,0,0,.45);
 }
 .st-stage{
@@ -125,7 +127,9 @@ body.student{height:100%;display:flex;flex-direction:column;overflow:hidden;}
   background:#07080a;border:1px solid rgba(255,255,255,.10);
 }
 .st-stage iframe{display:block;width:100%;height:100%;border:0;background:#07080a;}
-.st-stage.locked iframe{pointer-events:none;filter:brightness(.86) saturate(.9);}
+.st-stage.locked iframe{pointer-events:none;}
+/* 已提交状态用一层静态压暗遮罩，避免对 iframe 整层加 filter 形成大面积合成层 */
+.st-stage.locked::after{content:"";position:absolute;top:0;right:0;bottom:0;left:0;background:rgba(0,0,0,.14);pointer-events:none;border-radius:inherit;}
 .st-stage.paused iframe{pointer-events:none;}
 
 .task-actions{
@@ -155,17 +159,15 @@ body.student{height:100%;display:flex;flex-direction:column;overflow:hidden;}
 
 /* 老师暂停时盖在课件上的玻璃遮罩 */
 .st-pause{
-  position:absolute;inset:0;z-index:5;display:none;align-items:center;justify-content:center;padding:20px;
-  background:rgba(6,8,11,.66);
-  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
+  position:absolute;top:0;right:0;bottom:0;left:0;z-index:5;display:none;align-items:center;justify-content:center;padding:20px;
+  background:rgba(6,8,11,.78);
 }
 .st-pause.show{display:flex;}
 .st-pause-box{
   font-size:27px;font-weight:700;color:#fff;text-align:center;line-height:1.55;
-  background:linear-gradient(180deg,rgba(42,46,54,.80),rgba(22,24,29,.82));
+  background:linear-gradient(180deg,rgba(42,46,54,.92),rgba(22,24,29,.94));
   border:1px solid var(--line-strong);border-radius:22px;padding:22px 34px;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 18px 44px rgba(0,0,0,.5);
-  -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);
 }
 .st-pause-box small{display:block;font-size:17px;font-weight:500;color:var(--sub);margin-top:8px;}
 
@@ -173,14 +175,13 @@ body.student{height:100%;display:flex;flex-direction:column;overflow:hidden;}
 .net-bar{
   position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:80;
   display:none;font-size:16px;font-weight:600;color:#ffd9a1;
-  background:linear-gradient(180deg,rgba(70,52,18,.86),rgba(38,28,10,.88));
+  background:linear-gradient(180deg,rgba(70,52,18,.94),rgba(38,28,10,.95));
   border:1px solid rgba(255,196,110,.42);border-radius:999px;padding:10px 22px;
-  -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 12px 30px rgba(0,0,0,.4);
 }
 .net-bar.show{display:block;}
 
-/* 学生端只读批注层 */
+/* 学生端只读批注层（无笔画时由脚本隐藏，避免空白全屏 layer 常驻） */
 .annot-canvas.stu{display:block;pointer-events:none;z-index:60;}
 
 /* 学生端：选组 / 等待玻璃面板 */
@@ -193,10 +194,8 @@ body.student{height:100%;display:flex;flex-direction:column;overflow:hidden;}
 .wait-box{
   width:100%;max-width:620px;text-align:center;
   padding:34px 38px 30px;border-radius:28px;
-  background:linear-gradient(180deg,rgba(40,44,52,.84),rgba(18,20,25,.86));
+  background:linear-gradient(180deg,rgba(40,44,52,.94),rgba(18,20,25,.95));
   border:1px solid var(--line-strong);
-  -webkit-backdrop-filter:blur(26px) saturate(150%);
-  backdrop-filter:blur(26px) saturate(150%);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.24),0 30px 70px rgba(0,0,0,.6);
   max-height:calc(100vh - 110px);overflow:auto;
 }
@@ -231,9 +230,10 @@ body.student{height:100%;display:flex;flex-direction:column;overflow:hidden;}
   font-size:18px;font-weight:600;z-index:200;opacity:0;pointer-events:none;
   transition:opacity .2s var(--ease),transform .2s var(--ease);
   max-width:88vw;text-align:center;
-  -webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 18px 40px rgba(0,0,0,.5);
 }
+/* 教师端提示条保留原磨砂玻璃效果（学生端用静态底色近似） */
+body.teacher .toast{-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);}
 .toast.show{opacity:1;transform:translate(-50%,0);}
 .toast.ok{background:linear-gradient(180deg,rgba(24,110,72,.95),rgba(12,66,42,.95));border-color:rgba(110,231,168,.4);}
 .toast.bad{background:linear-gradient(180deg,rgba(140,30,36,.95),rgba(84,18,23,.95));border-color:rgba(252,165,165,.4);}
@@ -399,7 +399,7 @@ body.teacher{
 }
 .t1stage iframe{width:100%;height:100%;border:0;display:block;}
 .t1loading{
-  position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;gap:14px;
+  position:absolute;top:0;right:0;bottom:0;left:0;z-index:2;display:flex;flex-direction:column;gap:14px;
   align-items:center;justify-content:center;
   background:rgba(5,6,9,.9);color:var(--sub);font-size:20px;
   -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
@@ -501,7 +501,7 @@ body.home .annot-canvas{
 
 /* 首页 */
 .home-page{
-  display:none;position:fixed;inset:0;z-index:40;flex-direction:column;
+  display:none;position:fixed;top:0;right:0;bottom:0;left:0;z-index:40;flex-direction:column;
   padding:26px 30px;color:var(--ink);background:transparent;
 }
 body.home .home-page{display:flex;}
@@ -569,7 +569,7 @@ body.home .home-page{display:flex;}
 
 /* 二维码放大层 */
 .qr-layer{
-  display:none;position:fixed;inset:0;z-index:95;
+  display:none;position:fixed;top:0;right:0;bottom:0;left:0;z-index:95;
   background:rgba(3,4,7,.76);align-items:center;justify-content:center;
 }
 .qr-layer.show{display:flex;}
@@ -599,7 +599,7 @@ body.home .home-page{display:flex;}
    手机投屏层（教师大屏）
    ========================================================================== */
 .cast-layer{
-  display:none;position:fixed;inset:0;z-index:70;
+  display:none;position:fixed;top:0;right:0;bottom:0;left:0;z-index:70;
   background-color:var(--bg);
   background-image:
     linear-gradient(rgba(255,255,255,.024) 1px,transparent 1px),
@@ -669,7 +669,7 @@ body.home .home-page{display:flex;}
 .cast-empty{font-size:19px;color:var(--muted);}
 
 /* 实况：整层铺满手机画面 */
-.cast-live{display:none;position:absolute;inset:0;z-index:1;background:#000;}
+.cast-live{display:none;position:absolute;top:0;right:0;bottom:0;left:0;z-index:1;background:#000;}
 .cast-live.show{display:block;}
 .cast-live img{width:100%;height:100%;object-fit:contain;display:block;background:#000;}
 .cast-live-tip{
@@ -680,7 +680,7 @@ body.home .home-page{display:flex;}
 }
 .cast-live-tip.show{opacity:1;}
 .cast-notconn{
-  position:absolute;inset:0;display:none;align-items:center;justify-content:center;
+  position:absolute;top:0;right:0;bottom:0;left:0;display:none;align-items:center;justify-content:center;
   flex-direction:column;gap:18px;background:#08090a;text-align:center;padding:24px;
 }
 .cast-notconn.show{display:flex;}
@@ -719,7 +719,7 @@ body.home .home-page{display:flex;}
    弹层 / 浮层 / 批注 / 截图
    ========================================================================== */
 .dlg-layer{
-  position:fixed;inset:0;z-index:180;display:none;align-items:center;justify-content:center;
+  position:fixed;top:0;right:0;bottom:0;left:0;z-index:180;display:none;align-items:center;justify-content:center;
   background:rgba(3,4,7,.72);
   -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
 }
@@ -763,7 +763,7 @@ body.home .home-page{display:flex;}
 
 /* 组号作答弹层 */
 .group-pop{
-  display:none;position:fixed;inset:0;z-index:96;
+  display:none;position:fixed;top:0;right:0;bottom:0;left:0;z-index:96;
   background:rgba(3,4,7,.8);align-items:center;justify-content:center;padding:28px;
 }
 .group-pop.show{display:flex;}
@@ -861,7 +861,7 @@ body.home .home-page{display:flex;}
 
 /* 截图查看 */
 .shot-view{
-  display:none;position:fixed;inset:0;z-index:190;
+  display:none;position:fixed;top:0;right:0;bottom:0;left:0;z-index:190;
   background:rgba(2,3,5,.94);align-items:center;justify-content:center;
 }
 .shot-view.show{display:flex;}
@@ -874,7 +874,7 @@ body.home .home-page{display:flex;}
 }
 
 /* 批注 */
-.annot-canvas{position:fixed;inset:0;width:100%;height:100%;z-index:88;display:none;touch-action:none;}
+.annot-canvas{position:fixed;top:0;right:0;bottom:0;left:0;width:100%;height:100%;z-index:88;display:none;touch-action:none;}
 .annot-canvas.on{display:block;pointer-events:none;}
 .annot-canvas.drawing{pointer-events:auto;cursor:crosshair;}
 .annot-btn{

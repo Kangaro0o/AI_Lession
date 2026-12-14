@@ -35,6 +35,7 @@
   }
   /* 画框按 16:9 等比，同时受宽度和高度双重约束，保证完整显示 */
   .shell{
+    width:92vw; max-width:1600px;
     width:min(92vw, 1600px, calc((100vh - 104px) * 16 / 9));
     display:flex; flex-direction:column; gap:8px;
   }
@@ -87,7 +88,7 @@
   }
   /* 画框里极淡的网格，帮助判断“摆在沙盘上”的位置，不喧宾夺主 */
   .stage::before{
-    content:""; position:absolute; inset:0; pointer-events:none; z-index:0;
+    content:""; position:absolute; top:0; right:0; bottom:0; left:0; pointer-events:none; z-index:0;
     background-image:
       linear-gradient(rgba(127,150,112,.045) 1px, transparent 1px),
       linear-gradient(90deg, rgba(127,150,112,.045) 1px, transparent 1px);
@@ -98,7 +99,7 @@
 
   /* 图层顺序：背景 → 埋在沙下的红色导线 → 沙盘 → 钢丝 → 鳄鱼夹头 → 电池盒 */
   .wires{
-    position:absolute; inset:0; width:100%; height:100%;
+    position:absolute; top:0; right:0; bottom:0; left:0; width:100%; height:100%;
     z-index:2; pointer-events:none; overflow:visible;
   }
   .piece{
@@ -141,7 +142,7 @@
 
   /* 钢丝发红发热：叠在钢丝图片上方、夹头下方 */
   .heat{
-    position:absolute; inset:0; width:100%; height:100%;
+    position:absolute; top:0; right:0; bottom:0; left:0; width:100%; height:100%;
     z-index:4; pointer-events:none; overflow:visible;
   }
   .heat.on{ animation:heatPulse 1.25s ease-in-out infinite; }
@@ -176,7 +177,7 @@
 
   /* 旋转钮独立成层：z-index 高于电池盒和夹头，透明区域也不会挡住它 */
   .handle-layer{
-    position:absolute; inset:0; z-index:55;
+    position:absolute; top:0; right:0; bottom:0; left:0; z-index:55;
     pointer-events:none; opacity:0;
   }
   .handle-layer.ready{ opacity:1; transition:opacity .15s ease; }
@@ -190,7 +191,7 @@
     cursor:grab; touch-action:none; pointer-events:auto;
   }
   /* 透明扩大一圈，手指也容易按到 */
-  .rot-handle::before{ content:""; position:absolute; inset:-9px; border-radius:50%; }
+  .rot-handle::before{ content:""; position:absolute; top:-9px; right:-9px; bottom:-9px; left:-9px; border-radius:50%; }
   .rot-handle:hover{ background:#F2F7ED; border-color:#B8C9AE; }
   .rot-handle:active{ cursor:grabbing; }
   .rot-handle:focus-visible{ outline:2px solid rgba(79,138,69,.6); outline-offset:2px; }
@@ -226,9 +227,8 @@
     position:fixed; right:14px; top:72px; z-index:40;
     width:50px; height:50px; padding:0; border-radius:50%; cursor:pointer;
     display:inline-flex; align-items:center; justify-content:center; font-size:24px; line-height:1;
-    color:#EAF3FF; background:rgba(255,255,255,.08);
+    color:#EAF3FF; background:rgba(255,255,255,.14);
     border:1px solid rgba(255,255,255,.32);
-    -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px);
     box-shadow:inset 0 1px 0 rgba(255,255,255,.28), 0 8px 22px rgba(0,0,0,.38);
     transition:background .15s ease, transform .15s ease, box-shadow .18s ease;
   }
@@ -238,14 +238,15 @@
 
   /* ================= 教师说明弹窗：浅色、大字、适合投屏 ================= */
   .prep-mask{
-    position:fixed; inset:0; z-index:70;
+    position:fixed; top:0; right:0; bottom:0; left:0; z-index:70;
     display:flex; align-items:center; justify-content:center;
     padding:16px;
-    background:rgba(34,42,30,.46);
-    -webkit-backdrop-filter:blur(5px); backdrop-filter:blur(5px);
+    background:rgba(34,42,30,.52);
   }
   .prepcard{
+    width:88vw; max-width:1100px;
     width:min(1100px, 88vw);
+    max-height:82vh;
     max-height:min(82vh, 820px);
     display:flex; flex-direction:column;
     background:#FBFCF8; color:#252A24;
@@ -291,6 +292,14 @@
   }
   .prep-list li{ display:flex; gap:.55em; align-items:flex-start; }
   .prep-list li b{ flex:0 0 auto; color:#C24B32; font-weight:900; }
+  /* 旧版 WebView（Chromium < 84）不支持 flex gap 时的间距兜底 */
+  .no-flex-gap .shell > * + *{margin-top:8px;}
+  .no-flex-gap .bar > * + *{margin-left:14px;}
+  .no-flex-gap .ttl::before{margin-right:9px;}
+  .no-flex-gap .prep-head > * + *{margin-left:16px;}
+  .no-flex-gap .prep-close span{margin-left:7px;}
+  .no-flex-gap .prep-list > * + *{margin-top:18px;}
+  .no-flex-gap .prep-list li b{margin-right:.55em;}
   .prep-warn{
     margin-top:28px; padding:16px 22px; border-radius:14px;
     background:#FCEDE8; border:1px solid #F1C8BB;
@@ -298,7 +307,7 @@
   }
 
   @media (max-width:900px){
-    .shell{width:min(94vw, calc((100vh - 96px) * 16 / 9));}
+    .shell{width:94vw; width:min(94vw, calc((100vh - 96px) * 16 / 9));}
     .ttl{font-size:17px;}
     .hint{font-size:13px;}
     #resetBtn{height:34px; padding:0 14px; font-size:13px;}
@@ -1586,6 +1595,39 @@
     });
     if (pending === 0) { clearTimeout(timer); settle(); }
   })();
+})();
+</script>
+
+<script>
+/* 旧版 WebView（Chromium < 88）不支持 aspect-ratio：按宽度给画框补一个 16:9 高度 */
+(function () {
+  if (window.CSS && CSS.supports && CSS.supports('aspect-ratio', '16 / 9')) return;
+  function fitFrame() {
+    var f = document.querySelector('.frame');
+    if (!f) return;
+    var w = f.clientWidth;
+    if (w > 0) f.style.height = Math.round(w * 9 / 16) + 'px';
+  }
+  window.addEventListener('resize', fitFrame);
+  window.addEventListener('orientationchange', fitFrame);
+  fitFrame();
+  setTimeout(fitFrame, 300);
+})();
+</script>
+<script>
+/* 旧版 WebView（Chromium < 84）不支持 flex gap：探测后给 <html> 加标记走外边距兜底 */
+(function () {
+  try {
+    var box = document.createElement('div');
+    box.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden;display:flex;gap:1px;';
+    var a = document.createElement('span'), b = document.createElement('span');
+    a.style.cssText = b.style.cssText = 'width:1px;height:1px;flex:0 0 auto;';
+    box.appendChild(a); box.appendChild(b);
+    (document.body || document.documentElement).appendChild(box);
+    var ok = Math.abs(b.getBoundingClientRect().left - a.getBoundingClientRect().left) >= 1;
+    if (box.parentNode) box.parentNode.removeChild(box);
+    if (!ok) document.documentElement.className += (document.documentElement.className ? ' ' : '') + 'no-flex-gap';
+  } catch (e) {}
 })();
 </script>
 </body>

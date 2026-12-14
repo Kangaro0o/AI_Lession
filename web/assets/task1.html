@@ -16,7 +16,7 @@ body{
   background:radial-gradient(120% 95% at 50% 0%, #16304d 0%, #0b1728 48%, #050a12 100%);
   overflow:auto;
 }
-.wrap{min-height:100%;display:flex;flex-direction:column;padding:clamp(10px,2vmin,26px);gap:clamp(8px,1.6vmin,18px);}
+.wrap{min-height:100%;display:flex;flex-direction:column;padding:12px;gap:12px;padding:clamp(10px,2vmin,26px);gap:clamp(8px,1.6vmin,18px);}
 .head{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;}
 .head h1{margin:0;font-size:clamp(19px,2.5vmin,30px);font-weight:800;letter-spacing:1px;color:#fff;}
 .head .sub{font-size:clamp(12px,1.55vmin,17px);color:#9CC0FF;}
@@ -26,7 +26,7 @@ body{
   border-radius:12px;padding:clamp(7px,1vmin,12px) clamp(10px,1.4vmin,16px);
 }
 .tip b{color:#FFD68C;}
-.main{flex:1;min-height:0;display:grid;gap:clamp(8px,1.4vmin,16px);}
+.main{flex:1;min-height:0;display:grid;gap:10px;gap:clamp(8px,1.4vmin,16px);}
 .foot{
   display:flex;align-items:center;gap:12px;flex-wrap:wrap;
   font-size:clamp(12px,1.45vmin,16px);color:#9CC0FF;
@@ -146,7 +146,7 @@ body{
   .pool{flex:1;min-height:0;display:grid;grid-template-columns:repeat(2,auto);grid-template-rows:repeat(4,minmax(0,1fr));row-gap:clamp(6px,1vmin,12px);column-gap:clamp(32px,5.5vmin,72px);justify-content:center;}
   .pool > .thing{width:var(--pw,auto);height:var(--ph,100%);aspect-ratio:4/3;justify-self:center;align-self:center;max-width:100%;}
   .thing{position:relative;overflow:hidden;padding:0;min-width:0;min-height:0;cursor:pointer;user-select:none;touch-action:none;-webkit-touch-callout:none;transition:.12s;}
-  .thing img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;}
+  .thing img{position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;}
   /* 闪电/篝火的原图四角带白底，按图片比例裁成圆角后白角不再露出 */
   .thing img.mask-corners{clip-path:inset(0 round 8% / 10%);}
   .thing:hover{background:rgba(34,54,84,.96);}
@@ -155,7 +155,7 @@ body{
   /* 拖动时跟手的影子图：不带过渡动画，位置由脚本用 transform 直接写入 */
   .ghost{position:fixed;left:0;top:0;z-index:99;pointer-events:none;margin:0;transition:none;will-change:transform;
     transform:translate(-50%,-50%) scale(1.06);width:180px;height:120px;box-shadow:0 12px 30px rgba(0,0,0,.55);}
-  .baskets{display:grid;grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) minmax(0,1fr);gap:clamp(8px,1.4vmin,16px);min-height:0;}
+  .baskets{display:grid;grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) minmax(0,1fr);gap:10px;gap:clamp(8px,1.4vmin,16px);min-height:0;}
   .basket{display:flex;flex-direction:column;min-height:0;padding:10px 12px;}
   .basket h2{margin:0 0 6px;font-size:clamp(14px,1.7vmin,20px);}
   .drop{flex:1;min-height:0;display:flex;flex-wrap:wrap;gap:8px;align-content:flex-start;border:2px dashed rgba(110,160,230,.3);border-radius:10px;padding:6px;}
@@ -163,6 +163,19 @@ body{
   .basket.hot .drop{background:rgba(126,224,184,.12);border-color:#7EE0B8;}
   .drop .thing{width:calc(25% - 7px);height:calc(50% - 4px);padding:0;}
   .legend{font-size:clamp(10px,1.2vmin,13px);color:#8FA8C8;font-weight:400;}
+  /* 旧版 WebView（Chromium < 84）不支持 flex gap 时的间距兜底 */
+  .no-flex-gap .wrap > * + *{margin-top:10px;}
+  .no-flex-gap .head > * + *{margin-left:14px;}
+  .no-flex-gap .foot > * + *{margin-left:12px;}
+  .no-flex-gap .page > * + *{margin-top:10px;}
+  .no-flex-gap .phead > * + *{margin-left:12px;}
+  .no-flex-gap .try > * + *{margin-top:6px;}
+  .no-flex-gap .ask > * + *{margin-top:8px;}
+  .no-flex-gap .opts > * + *{margin-top:8px;}
+  .no-flex-gap .pfoot > * + *{margin-left:10px;}
+  .no-flex-gap .pfootmid > * + *{margin-left:10px;}
+  .no-flex-gap .drop > *{margin-right:8px;margin-bottom:8px;}
+  .no-flex-gap .think .fig > * + *{margin-top:8px;}
 
   /* 第 3 页：思考页 —— 图片区固定 58%，下方文本框常量占位 30%（展开前后零位移） */
   .think{flex:0 0 58%;min-height:0;display:grid;grid-template-columns:1fr 1fr;gap:clamp(10px,1.8vmin,22px);}
@@ -174,8 +187,8 @@ body{
   .thinkcard{flex:0 0 30%;align-self:center;display:flex;margin:0 auto;
     width:min(70vw,900px);max-width:100%;min-height:26vh;padding:clamp(16px,2.8vmin,40px) clamp(22px,3.6vmin,56px);border-radius:28px;
     align-items:center;justify-content:center;
-    background:linear-gradient(180deg,rgba(32,35,42,.9),rgba(10,12,16,.92));color:#EAF3FF;
-    border:1px solid rgba(255,255,255,.32);-webkit-backdrop-filter:blur(30px) saturate(150%);backdrop-filter:blur(30px) saturate(150%);
+    background:linear-gradient(180deg,rgba(32,35,42,.96),rgba(10,12,16,.97));color:#EAF3FF;
+    border:1px solid rgba(255,255,255,.32);
     box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 32px 90px rgba(0,0,0,.7),0 0 90px rgba(138,180,255,.14);
     font-size:clamp(32px,6.2vmin,68px);font-weight:700;line-height:1.35;text-align:center;letter-spacing:.01em;cursor:pointer;
     visibility:hidden;opacity:0;pointer-events:none;transition:opacity .18s ease,visibility .18s ease;}
@@ -892,5 +905,21 @@ body{
   renderP1();
   S2.render();
   S3.render();
+})();
+</script>
+<script>
+/* 旧版 WebView（Chromium < 84）不支持 flex gap：探测后给 <html> 加标记走外边距兜底 */
+(function () {
+  try {
+    var box = document.createElement('div');
+    box.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden;display:flex;gap:1px;';
+    var a = document.createElement('span'), b = document.createElement('span');
+    a.style.cssText = b.style.cssText = 'width:1px;height:1px;flex:0 0 auto;';
+    box.appendChild(a); box.appendChild(b);
+    (document.body || document.documentElement).appendChild(box);
+    var ok = Math.abs(b.getBoundingClientRect().left - a.getBoundingClientRect().left) >= 1;
+    if (box.parentNode) box.parentNode.removeChild(box);
+    if (!ok) document.documentElement.className += (document.documentElement.className ? ' ' : '') + 'no-flex-gap';
+  } catch (e) {}
 })();
 </script>
