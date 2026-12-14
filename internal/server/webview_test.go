@@ -25,33 +25,11 @@ func readWebAsset(t *testing.T, name string) string {
 }
 
 var (
-	cssCommentRe     = regexp.MustCompile(`(?s)/\*.*?\*/`)
-	cssBackdropRe    = regexp.MustCompile(`(?i)(?:-webkit-)?backdrop-filter\s*:\s*([^;}]+)`)
-	cssFixedBgRe     = regexp.MustCompile(`(?i)background-attachment\s*:\s*([^;}]+)`)
-	cssInsetPropRe   = regexp.MustCompile(`(?i)(?:^|[;{\s])inset\s*:`)
-	teacherOnlySelRe = regexp.MustCompile(`^(?:body\.teacher|\.t-|\.t1loading|\.concept-card|\.ans-banner|\.home-|\.cast-|\.dlg-|\.group-pop|\.saves-|\.annot-|#sec1\b|#ansBanner1\b)`)
+	cssCommentRe   = regexp.MustCompile(`(?s)/\*.*?\*/`)
+	cssBackdropRe  = regexp.MustCompile(`(?i)(?:-webkit-)?backdrop-filter\s*:\s*([^;}]+)`)
+	cssFixedBgRe   = regexp.MustCompile(`(?i)background-attachment\s*:\s*([^;}]+)`)
+	cssInsetPropRe = regexp.MustCompile(`(?i)(?:^|[;{\s])inset\s*:`)
 )
-
-// selectorBefore returns the selector list of the CSS rule containing declIdx.
-func selectorBefore(css string, declIdx int) string {
-	open := strings.LastIndex(css[:declIdx], "{")
-	if open < 0 {
-		return ""
-	}
-	prev := strings.LastIndexAny(css[:open], "{}")
-	return strings.TrimSpace(css[prev+1 : open])
-}
-
-func assertTeacherScopedDecl(t *testing.T, file, kind, sel string) {
-	t.Helper()
-	for _, part := range strings.Split(sel, ",") {
-		part = strings.TrimSpace(part)
-		if part == "" || teacherOnlySelRe.MatchString(part) {
-			continue
-		}
-		t.Fatalf("%s: %s declaration reaches student page via selector %q (scope it to body.teacher)", file, kind, part)
-	}
-}
 
 func TestStudentPagesHaveNoWebViewCompositingHazards(t *testing.T) {
 	// Pages loaded directly by student.html or inside its iframes must not use
@@ -75,33 +53,33 @@ func TestStudentPagesHaveNoWebViewCompositingHazards(t *testing.T) {
 			t.Fatalf("%s still uses CSS inset shorthand (old Android WebView ignores it; pause overlay would not cover)", name)
 		}
 	}
-
-	// style.css is shared with the teacher page.  Any remaining blur / fixed
-	// background there must be explicitly scoped to the teacher page.
-	css := cssCommentRe.ReplaceAllString(readWebAsset(t, "assets/style.css"), "")
-	if cssInsetPropRe.MatchString(css) {
-		t.Fatal("assets/style.css still uses CSS inset shorthand (old Chromium ignores it)")
-	}
-	for _, loc := range cssBackdropRe.FindAllStringSubmatchIndex(css, -1) {
-		val := css[loc[2]:loc[3]]
-		if strings.EqualFold(strings.TrimSpace(val), "none") {
-			continue
-		}
-		sel := selectorBefore(css, loc[0])
-		assertTeacherScopedDecl(t, "assets/style.css", "backdrop-filter", sel)
-	}
-	for _, loc := range cssFixedBgRe.FindAllStringSubmatchIndex(css, -1) {
-		val := css[loc[2]:loc[3]]
-		if !strings.Contains(strings.ToLower(val), "fixed") {
-			continue
-		}
-		sel := selectorBefore(css, loc[0])
-		assertTeacherScopedDecl(t, "assets/style.css", "background-attachment:fixed", sel)
-	}
-	// The student page itself must also not build fixed full-screen overlays
-	// from inline styles.
 	if strings.Contains(readWebAsset(t, "student.html"), "backdrop-filter") {
 		t.Fatal("student.html contains backdrop-filter")
+	}
+
+	// style.css is what the student pages import: it must contain no glass blur
+	// or fixed-attachment background declarations at all.  Teacher-only effects
+	// live in teacher-glass.css, which only teacher.html links.
+	style := cssCommentRe.ReplaceAllString(readWebAsset(t, "assets/style.css"), "")
+	if m := cssBackdropRe.FindStringSubmatch(style); m != nil {
+		t.Fatalf("assets/style.css still contains backdrop-filter (%s); move teacher-only glass to teacher-glass.css", strings.TrimSpace(m[0]))
+	}
+	if m := cssFixedBgRe.FindStringSubmatch(style); m != nil {
+		t.Fatalf("assets/style.css still contains background-attachment (%s)", strings.TrimSpace(m[0]))
+	}
+	if cssInsetPropRe.MatchString(style) {
+		t.Fatal("assets/style.css still uses CSS inset shorthand (old Chromium ignores it)")
+	}
+	if strings.Contains(readWebAsset(t, "student.html"), "teacher-glass.css") {
+		t.Fatal("student.html must not load teacher-glass.css")
+	}
+	teacher := readWebAsset(t, "teacher.html")
+	if !strings.Contains(teacher, `href="assets/teacher-glass.css"`) {
+		t.Fatal("teacher.html must load assets/teacher-glass.css to keep teacher glass effects")
+	}
+	glass := readWebAsset(t, "assets/teacher-glass.css")
+	if !strings.Contains(glass, "backdrop-filter:blur") || !strings.Contains(glass, "background-attachment:fixed") {
+		t.Fatal("assets/teacher-glass.css lost teacher-only glass/fixed background effects")
 	}
 }
 
@@ -155,6 +133,15 @@ func TestStudentSyncDoesNotDependOnWebSocketDelivery(t *testing.T) {
 	}
 	if !strings.Contains(js, "no-flex-gap") {
 		t.Fatal("student.js should detect legacy WebViews without flex gap support")
+	}
+	for _, name := range []string{"assets/student.js", "assets/task1.html", "assets/task3.html"} {
+		src := readWebAsset(t, name)
+		if strings.Contains(src, "getBoundingClientRect().left) >= 1") {
+			t.Fatalf("%s flex-gap probe uses >= 1 (always true because child 0 has width 1px)", name)
+		}
+		if !strings.Contains(src, "getBoundingClientRect().left) > 1") {
+			t.Fatalf("%s flex-gap probe must require child distance > 1px", name)
+		}
 	}
 	if !strings.Contains(readWebAsset(t, "assets/style.css"), ".no-flex-gap .task-actions") {
 		t.Fatal("style.css missing legacy flex-gap fallback for student controls")

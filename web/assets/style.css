@@ -46,12 +46,6 @@ button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-vis
 }
 img{max-width:100%;}
 
-/* 教师大屏弹层玻璃质感（学生端不使用 backdrop-filter，避免 WebView 合成层分块异常） */
-body.teacher .qr-layer,body.teacher .group-pop,body.teacher .shot-view,body.teacher .cast-layer{
-  -webkit-backdrop-filter:blur(14px);
-  backdrop-filter:blur(14px);
-}
-
 /* ==========================================================================
    学生端
    ========================================================================== */
@@ -77,7 +71,7 @@ body.student{height:100%;display:flex;flex-direction:column;overflow:hidden;}
   flex:0 0 auto;
   display:flex;align-items:center;gap:14px;flex-wrap:nowrap;
   padding:12px 20px;margin:0;
-  /* 静态预混合底色替代 backdrop-filter，保留边框/内高光/阴影 */
+  /* 静态预混合底色替代玻璃模糊，保留边框/内高光/阴影 */
   background:linear-gradient(180deg,rgba(32,35,42,.92),rgba(16,18,23,.90));
   border:1px solid var(--line);
   border-top:none;border-radius:0 0 24px 24px;
@@ -116,7 +110,7 @@ body.student{height:100%;display:flex;flex-direction:column;overflow:hidden;}
 .st-card{
   flex:1 1 auto;min-height:0;display:flex;flex-direction:column;
   padding:12px;border-radius:var(--r-xl);
-  /* 静态预混合渐变替代 backdrop-filter：近似原来磨砂后的深色玻璃面板 */
+  /* 静态预混合渐变替代玻璃模糊：近似原来磨砂后的深色玻璃面板 */
   background:linear-gradient(180deg,rgba(27,30,36,.94),rgba(17,19,24,.93));
   border:1px solid var(--line);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 22px 52px rgba(0,0,0,.45);
@@ -232,8 +226,6 @@ body.student{height:100%;display:flex;flex-direction:column;overflow:hidden;}
   max-width:88vw;text-align:center;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 18px 40px rgba(0,0,0,.5);
 }
-/* 教师端提示条保留原磨砂玻璃效果（学生端用静态底色近似） */
-body.teacher .toast{-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);}
 .toast.show{opacity:1;transform:translate(-50%,0);}
 .toast.ok{background:linear-gradient(180deg,rgba(24,110,72,.95),rgba(12,66,42,.95));border-color:rgba(110,231,168,.4);}
 .toast.bad{background:linear-gradient(180deg,rgba(140,30,36,.95),rgba(84,18,23,.95));border-color:rgba(252,165,165,.4);}
@@ -250,7 +242,6 @@ body.teacher{
     radial-gradient(1000px 680px at 93% -2%,rgba(146,88,255,.15),transparent 62%),
     radial-gradient(900px 520px at 50% 112%,rgba(0,190,210,.08),transparent 60%);
   background-size:72px 72px,72px 72px,auto,auto,auto;
-  background-attachment:fixed;
   background-color:var(--bg);
   color:var(--ink);
   font-size:18px;
@@ -267,8 +258,6 @@ body.teacher{
   border-radius:999px;
   background:linear-gradient(180deg,rgba(40,44,52,.84),rgba(18,20,25,.80));
   border:1px solid var(--line-strong);
-  -webkit-backdrop-filter:blur(28px) saturate(160%);
-  backdrop-filter:blur(28px) saturate(160%);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.26),0 22px 54px rgba(0,0,0,.58);
 }
 .t-head .t-live{
@@ -333,8 +322,6 @@ body.teacher{
   padding:14px 16px 16px;border-radius:var(--r-xl);
   background:linear-gradient(180deg,rgba(255,255,255,.062),rgba(255,255,255,.026));
   border:1px solid var(--line);
-  -webkit-backdrop-filter:blur(22px) saturate(140%);
-  backdrop-filter:blur(22px) saturate(140%);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 26px 60px rgba(0,0,0,.45);
 }
 .t-sec h2{
@@ -358,7 +345,6 @@ body.teacher{
   font-size:20px;line-height:1;border-radius:50%;
   background:var(--glass-strong);color:var(--ink);
   border:1px solid var(--line-strong);
-  -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.20),0 8px 20px rgba(0,0,0,.35);
   transition:background .18s var(--ease),transform .15s var(--ease),box-shadow .18s var(--ease);
 }
@@ -376,8 +362,6 @@ body.teacher{
   padding:clamp(26px,4.2vmin,52px) clamp(36px,6vmin,86px);border-radius:28px;width:min(1200px,90vw);max-width:min(1200px,90vw);
   background:linear-gradient(180deg,rgba(32,35,42,.88),rgba(10,12,16,.90));
   color:var(--ink);border:1px solid var(--line-strong);
-  -webkit-backdrop-filter:blur(30px) saturate(150%);
-  backdrop-filter:blur(30px) saturate(150%);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 32px 90px rgba(0,0,0,.70),
              0 0 90px rgba(138,180,255,.14);
   font-size:clamp(32px,4.6vmin,60px);font-weight:700;line-height:1.55;text-align:center;
@@ -402,7 +386,6 @@ body.teacher{
   position:absolute;top:0;right:0;bottom:0;left:0;z-index:2;display:flex;flex-direction:column;gap:14px;
   align-items:center;justify-content:center;
   background:rgba(5,6,9,.9);color:var(--sub);font-size:20px;
-  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
 }
 .t1loading.hide{display:none;}
 .t1loading .spin{
@@ -420,8 +403,6 @@ body.home .t-body{display:none;}
   text-align:center;padding:44px 64px;border-radius:30px;
   background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.028));
   border:1px solid var(--line);
-  -webkit-backdrop-filter:blur(24px) saturate(140%);
-  backdrop-filter:blur(24px) saturate(140%);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 30px 70px rgba(0,0,0,.5);
 }
 .t-empty-t{font-size:32px;font-weight:700;letter-spacing:-.01em;margin-bottom:12px;color:var(--ink);}
@@ -434,8 +415,6 @@ body.home .t-body{display:none;}
   border-radius:16px;
   background:linear-gradient(180deg,rgba(38,42,50,.92),rgba(17,19,24,.92));
   border:1px solid var(--line-strong);
-  -webkit-backdrop-filter:blur(20px) saturate(150%);
-  backdrop-filter:blur(20px) saturate(150%);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 14px 34px rgba(0,0,0,.5);
   font-size:18px;font-weight:600;color:var(--ink);
 }
@@ -448,7 +427,7 @@ body.home .t-body{display:none;}
 }
 .ans-banner button:hover{filter:brightness(1.07);}
 /* 任务二回放：不显示“正在看第 N 组”文字和横幅底色，只留右侧的返回按钮（按钮下方的图片区已让开位置） */
-#ansBanner1{left:auto;padding:0;background:none;border:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;}
+#ansBanner1{left:auto;padding:0;background:none;border:0;box-shadow:none;}
 #ansBanner1 span{display:none;}
 
 /* 底部浮动玻璃 dock：15 组 + 全部退回 */
@@ -458,8 +437,6 @@ body.home .t-body{display:none;}
   padding:8px 10px;border-radius:999px;
   background:linear-gradient(180deg,rgba(36,40,47,.86),rgba(15,17,21,.84));
   border:1px solid var(--line-strong);
-  -webkit-backdrop-filter:blur(26px) saturate(150%);
-  backdrop-filter:blur(26px) saturate(150%);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 20px 50px rgba(0,0,0,.6);
   max-width:calc(100vw - 32px);
 }
@@ -510,7 +487,6 @@ body.home .home-page{display:flex;}
   font-size:26px;font-weight:600;letter-spacing:.06em;color:var(--ink);
   padding:10px 22px;border-radius:999px;
   background:rgba(255,255,255,.05);border:1px solid var(--line);
-  -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.14);
 }
 .home-top .qr-icon img{width:38px;height:38px;}
@@ -538,8 +514,6 @@ body.home .home-page{display:flex;}
   padding:10px 12px;border-radius:999px;
   background:linear-gradient(180deg,rgba(36,40,47,.78),rgba(15,17,21,.76));
   border:1px solid var(--line-strong);
-  -webkit-backdrop-filter:blur(24px) saturate(150%);
-  backdrop-filter:blur(24px) saturate(150%);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 18px 44px rgba(0,0,0,.5);
 }
 #homeGroups{
@@ -607,7 +581,6 @@ body.home .home-page{display:flex;}
     radial-gradient(900px 640px at 12% 0%,rgba(62,110,255,.14),transparent 62%),
     radial-gradient(900px 640px at 90% 100%,rgba(140,90,255,.10),transparent 62%);
   background-size:72px 72px,72px 72px,auto,auto;
-  background-attachment:fixed;
   padding:26px;
   color:var(--ink);
 }
@@ -630,8 +603,6 @@ body.home .home-page{display:flex;}
   padding:20px;border-radius:24px;
   background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.03));
   border:1px solid var(--line);
-  -webkit-backdrop-filter:blur(22px) saturate(140%);
-  backdrop-filter:blur(22px) saturate(140%);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 20px 50px rgba(0,0,0,.42);
 }
 .cast-qr{width:220px;height:220px;background:#fff;border-radius:18px;padding:12px;image-rendering:pixelated;}
@@ -644,8 +615,6 @@ body.home .home-page{display:flex;}
   padding:22px 26px;border-radius:24px;
   background:linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,.025));
   border:1px solid var(--line);
-  -webkit-backdrop-filter:blur(22px) saturate(140%);
-  backdrop-filter:blur(22px) saturate(140%);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.15),0 20px 50px rgba(0,0,0,.4);
 }
 .cast-steps b{color:var(--ink);}
@@ -654,7 +623,6 @@ body.home .home-page{display:flex;}
   margin-top:18px;padding:14px 18px 16px;border-radius:22px;
   background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.02));
   border:1px solid var(--line);
-  -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.12);
 }
 .cast-photos-head{font-size:18px;color:var(--muted);margin-bottom:10px;}
@@ -691,7 +659,6 @@ body.home .home-page{display:flex;}
   height:50px;padding:0 26px;border-radius:999px;
   font-size:18px;font-weight:700;color:var(--ink);
   background:rgba(30,33,40,.86);border:1px solid var(--line-strong);
-  -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 12px 30px rgba(0,0,0,.4);
 }
 .cast-tools button:hover{background:rgba(48,52,62,.9);}
@@ -702,7 +669,6 @@ body.home .home-page{display:flex;}
   font-size:18px;font-weight:600;
   background:rgba(14,16,20,.86);border:1px solid var(--line-strong);border-radius:999px;
   padding:11px 20px 11px 16px;max-width:70%;
-  -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 12px 30px rgba(0,0,0,.4);
 }
 .cast-status .dot{flex:0 0 auto;width:11px;height:11px;border-radius:50%;background:var(--muted);}
@@ -721,7 +687,6 @@ body.home .home-page{display:flex;}
 .dlg-layer{
   position:fixed;top:0;right:0;bottom:0;left:0;z-index:180;display:none;align-items:center;justify-content:center;
   background:rgba(3,4,7,.72);
-  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
 }
 .dlg-layer.show{display:flex;}
 .dlg-box{
@@ -730,8 +695,6 @@ body.home .home-page{display:flex;}
   background:linear-gradient(180deg,rgba(42,46,54,.92),rgba(17,19,24,.94));
   border:1px solid var(--line-strong);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.24),0 34px 80px rgba(0,0,0,.65);
-  -webkit-backdrop-filter:blur(28px) saturate(150%);
-  backdrop-filter:blur(28px) saturate(150%);
 }
 .dlg-head{display:flex;align-items:center;margin-bottom:16px;}
 .dlg-head span{font-size:26px;font-weight:700;color:var(--ink);}
@@ -773,8 +736,6 @@ body.home .home-page{display:flex;}
   background:linear-gradient(180deg,rgba(42,46,54,.92),rgba(16,18,23,.94));
   border:1px solid var(--line-strong);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.24),0 36px 90px rgba(0,0,0,.7);
-  -webkit-backdrop-filter:blur(28px) saturate(150%);
-  backdrop-filter:blur(28px) saturate(150%);
 }
 .group-pop-head{
   display:flex;align-items:center;justify-content:space-between;gap:16px;
@@ -847,7 +808,6 @@ body.home .home-page{display:flex;}
   max-width:calc(100vw - 48px);padding:10px 14px;border-radius:999px;
   background:linear-gradient(180deg,rgba(38,42,50,.9),rgba(16,18,23,.9));
   border:1px solid var(--line-strong);
-  -webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 16px 40px rgba(0,0,0,.5);
 }
 .saves-bar.show{display:flex;}
@@ -882,7 +842,6 @@ body.home .home-page{display:flex;}
   border:1px solid var(--line-strong);background:rgba(40,44,52,.9);color:var(--ink);
   font-size:26px;cursor:grab;touch-action:none;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 10px 26px rgba(0,0,0,.45);
-  -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);
 }
 .annot-btn:active{cursor:grabbing;transform:scale(.97);}
 .annot-btn.off{background:rgba(60,64,74,.85);}
@@ -899,7 +858,6 @@ body.home .home-page{display:flex;}
   border-radius:999px;
   background:linear-gradient(180deg,rgba(40,44,52,.94),rgba(18,20,25,.94));
   border:1px solid var(--line-strong);
-  -webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 16px 40px rgba(0,0,0,.55);
 }
 .annot-tools.show{display:flex;}

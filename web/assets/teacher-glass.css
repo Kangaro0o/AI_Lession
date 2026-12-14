@@ -1,0 +1,27 @@
+/* 教师大屏专用玻璃/固定背景效果（仅 teacher.html 引入；学生端不加载本文件） */
+body.teacher .qr-layer,body.teacher .group-pop,body.teacher .shot-view,body.teacher .cast-layer{-webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px);}
+body.teacher .toast{-webkit-backdrop-filter:blur(20px); backdrop-filter:blur(20px);}
+body.teacher{background-attachment:fixed;}
+.t-head{-webkit-backdrop-filter:blur(28px) saturate(160%); backdrop-filter:blur(28px) saturate(160%);}
+.t-panel{-webkit-backdrop-filter:blur(22px) saturate(140%); backdrop-filter:blur(22px) saturate(140%);}
+#sec1 h2 .concept-btn{-webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px);}
+.concept-card{-webkit-backdrop-filter:blur(30px) saturate(150%); backdrop-filter:blur(30px) saturate(150%);}
+.t1loading{-webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px);}
+.t-empty-box{-webkit-backdrop-filter:blur(24px) saturate(140%); backdrop-filter:blur(24px) saturate(140%);}
+.ans-banner{-webkit-backdrop-filter:blur(20px) saturate(150%); backdrop-filter:blur(20px) saturate(150%);}
+#ansBanner1{-webkit-backdrop-filter:none; backdrop-filter:none;}
+.t-dock{-webkit-backdrop-filter:blur(26px) saturate(150%); backdrop-filter:blur(26px) saturate(150%);}
+.home-book{-webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px);}
+.home-bottom{-webkit-backdrop-filter:blur(24px) saturate(150%); backdrop-filter:blur(24px) saturate(150%);}
+.cast-layer{background-attachment:fixed;}
+.cast-side{-webkit-backdrop-filter:blur(22px) saturate(140%); backdrop-filter:blur(22px) saturate(140%);}
+.cast-steps{-webkit-backdrop-filter:blur(22px) saturate(140%); backdrop-filter:blur(22px) saturate(140%);}
+.cast-photos{-webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px);}
+.cast-tools button{-webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px);}
+.cast-status{-webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px);}
+.dlg-layer{-webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);}
+.dlg-box{-webkit-backdrop-filter:blur(28px) saturate(150%); backdrop-filter:blur(28px) saturate(150%);}
+.group-pop-box{-webkit-backdrop-filter:blur(28px) saturate(150%); backdrop-filter:blur(28px) saturate(150%);}
+.saves-bar{-webkit-backdrop-filter:blur(22px); backdrop-filter:blur(22px);}
+.annot-btn{-webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px);}
+.annot-tools{-webkit-backdrop-filter:blur(22px); backdrop-filter:blur(22px);}
