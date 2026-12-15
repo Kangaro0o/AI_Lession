@@ -2,6 +2,8 @@
 (function () {
   'use strict';
   var $ = function (s) { return document.querySelector(s); };
+  /* 大屏整体缩放倍数（teacher.html 内联脚本设置 window.__T_FIT__）：布局 px = 视口物理 px / 倍数 */
+  function fitZoom() { return window.__T_FIT__ || 1; }
   var GROUP_MAX = 15;
   var TASKS = ['task1', 'task3', 'task4'];
   var TNAME = { task1: '任务二', task3: '任务三', task4: '任务四' };
@@ -712,7 +714,8 @@
     renderGroups();
 
     if (st.finished) {
-      document.body.innerHTML = '<div style="display:flex;height:100vh;align-items:center;justify-content:center;' +
+      // 用 --t-vh（k=1 时默认 100vh）：4K 等下 body 被 zoom/transform 放大，若写 100vh 会再乘倍数导致结束页溢出
+      document.body.innerHTML = '<div style="display:flex;height:var(--t-vh,100vh);align-items:center;justify-content:center;' +
         'flex-direction:column;background:#0b0f16;color:#8FA8C8;font:20px/1.8 system-ui">' +
         '<div style="font-size:34px;color:#7EE0B8;margin-bottom:12px">本节课已结束</div>' +
         '<div>数据已导出，程序会自动关闭</div></div>';
@@ -775,8 +778,10 @@
     ACV.width = Math.floor(window.innerWidth * ADPR);
     ACV.height = Math.floor(window.innerHeight * ADPR);
     // CSS 显示尺寸必须等于视口，否则高 DPI 下画布被放大，批注位置会偏移
-    ACV.style.width = window.innerWidth + 'px';
-    ACV.style.height = window.innerHeight + 'px';
+    // 大屏用 zoom/transform 放大后，CSS 布局尺寸按缩放倍数还原，显示尺寸才等于物理视口
+    var vz = fitZoom();
+    ACV.style.width = (window.innerWidth / vz) + 'px';
+    ACV.style.height = (window.innerHeight / vz) + 'px';
     ACTX.setTransform(ADPR, 0, 0, ADPR, 0, 0);
     redraw();
   }
@@ -842,10 +847,11 @@
     var host = $('#acceptBtn');
     function placeAnnotBtn() {
       if (!host || btn.getAttribute('data-dragged') === '1') return;
-      var hr = host.getBoundingClientRect();
-      if (hr.width === 0) return;            // 还在首页时顶栏不显示，等进入课堂后再量
-      btn.style.left = Math.round(hr.right + 6) + 'px';
-      btn.style.top = Math.round(hr.top + (hr.height - (btn.offsetHeight || 30)) / 2) + 'px';
+      var r = host.getBoundingClientRect(), vz = fitZoom();
+      if (r.width === 0) return;            // 还在首页时顶栏不显示，等进入课堂后再量
+      // getBoundingClientRect 返回缩放后的物理坐标，style.left/top 用布局坐标
+      btn.style.left = Math.round(r.right / vz + 6) + 'px';
+      btn.style.top = Math.round(r.top / vz + (r.height / vz - (btn.offsetHeight || 30)) / 2) + 'px';
     }
     placeAnnotBtn();
     window.addEventListener('resize', placeAnnotBtn);
@@ -855,19 +861,20 @@
     }
 
     btn.addEventListener('pointerdown', function (e) {
-      dragging = true; moved = false; sx = e.clientX; sy = e.clientY;
+      dragging = true; moved = false; sx = e.clientX / fitZoom(); sy = e.clientY / fitZoom();
       try { btn.setPointerCapture(e.pointerId); } catch (err) {}
     });
     btn.addEventListener('pointermove', function (e) {
       if (!dragging) return;
-      var dx = e.clientX - sx, dy = e.clientY - sy;
+      var vz = fitZoom(), cx = e.clientX / vz, cy = e.clientY / vz;
+      var dx = cx - sx, dy = cy - sy;
       if (Math.abs(dx) + Math.abs(dy) > 6) moved = true;
       if (moved) {
         // 拖动后圆心跟着指针走
         var half = btn.offsetWidth / 2;
         btn.setAttribute('data-dragged', '1');
-        btn.style.left = (e.clientX - half) + 'px';
-        btn.style.top = (e.clientY - half) + 'px';
+        btn.style.left = (cx - half) + 'px';
+        btn.style.top = (cy - half) + 'px';
       }
     });
     btn.addEventListener('pointerup', function () {
@@ -926,13 +933,15 @@
       cv.classList.add('on');
       cv.classList.add('drawing');
       // 工具条贴在批注按钮旁（按钮在顶栏「继续任务」后面）：优先放按钮上方，上方放不下就放下方；左右不出屏
-      var br = btn.getBoundingClientRect(), vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
+      var vz = fitZoom();
+      var br = btn.getBoundingClientRect(), vw = document.documentElement.clientWidth / vz, vh = document.documentElement.clientHeight / vz;
+      br = { left: br.left / vz, top: br.top / vz, bottom: br.bottom / vz };
       tools.style.left = '0px'; tools.style.top = '0px'; tools.style.right = 'auto'; tools.style.bottom = 'auto';
       tools.classList.add('show');
-      var tr = tools.getBoundingClientRect();
-      var left = Math.max(8, Math.min(br.left, vw - tr.width - 8));
-      var top = br.top - tr.height - 10;
-      if (top < 8) top = Math.min(br.bottom + 10, vh - tr.height - 8);
+      var tr = tools.getBoundingClientRect(), trw = tr.width / vz, trh = tr.height / vz;
+      var left = Math.max(8, Math.min(br.left, vw - trw - 8));
+      var top = br.top - trh - 10;
+      if (top < 8) top = Math.min(br.bottom + 10, vh - trh - 8);
       tools.style.left = Math.round(left) + 'px';
       tools.style.top = Math.round(Math.max(8, top)) + 'px';
       btn.classList.add('on');

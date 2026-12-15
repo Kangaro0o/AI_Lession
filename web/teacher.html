@@ -10,6 +10,50 @@
 </head>
 <body class="teacher hide-ans home">
 
+<script>
+/* 4K/大屏等比适配：以 1920×1080 为设计基准，按视口比例放大整个教师端（含内嵌 iframe 课件）。
+   优先用 CSS zoom（Chromium / Edge / Safari 内核兼容性好，旧版 Chrome 也支持）；
+   CSS.supports 检测不到 zoom 的旧内核退化为 transform: scale。逻辑视口尺寸通过 --t-vw/--t-vh/--t-vmin
+   提供给 style.css，避免 zoom 下 vw/vh 仍按物理视口计算造成溢出。 */
+(function () {
+  function fit() {
+    var b = document.body, root = document.documentElement;
+    var w = window.innerWidth, h = window.innerHeight;
+    var k = Math.min(w / 1920, h / 1080);
+    if (k < 1.2) k = 1;
+    window.__T_FIT__ = k;
+    if (k === 1) {
+      root.style.removeProperty('--t-vw');
+      root.style.removeProperty('--t-vh');
+      root.style.removeProperty('--t-vmin');
+      root.classList.remove('t-fit-transform');
+      b.classList.remove('t-fit-transform');
+      b.style.zoom = '';
+      b.style.transform = '';
+      return;
+    }
+    var lw = w / k, lh = h / k;
+    root.style.setProperty('--t-vw', lw + 'px');
+    root.style.setProperty('--t-vh', lh + 'px');
+    root.style.setProperty('--t-vmin', Math.min(lw, lh) + 'px');
+    var ok = !!(window.CSS && CSS.supports && CSS.supports('zoom', '2'));
+    if (ok) {
+      root.classList.remove('t-fit-transform');
+      b.classList.remove('t-fit-transform');
+      b.style.transform = '';
+      b.style.zoom = k;
+    } else {
+      root.classList.add('t-fit-transform');
+      b.classList.add('t-fit-transform');
+      b.style.zoom = '';
+      b.style.transform = 'scale(' + k + ')';
+    }
+  }
+  fit();
+  window.addEventListener('resize', fit);
+})();
+</script>
+
 <!-- ① 首页 -->
 <div class="home-page" id="homePage">
   <div class="home-top">
